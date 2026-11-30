@@ -340,6 +340,12 @@
                         <TextBlock Text="Visual / Layers" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
+                <ToggleButton x:Name="tglModo2D" Style="{StaticResource TglBarra}" IsChecked="False" Click="TglModo2D_Click" ToolTip="Alternar entre visualização 3D e 2D (CAM / Planta)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1.5,2.5 L12.5,2.5 L12.5,11.5 L1.5,11.5 Z M4.5,5.5 L9.5,5.5 M4.5,8.5 L8,8.5" />
+                        <TextBlock Text="2D" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
                 <ToggleButton x:Name="tglArestas" Style="{StaticResource TglBarra}" IsChecked="False" Click="TglArestas_Click" ToolTip="Mostrar/Ocultar arestas nos vertices">
                     <StackPanel Orientation="Horizontal">
                         <Path Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" Data="M2,2 L12,2 L12,12 L2,12 Z M2,2 L12,12" />
@@ -665,6 +671,9 @@
                                    ZoomExtentsWhenLoaded="True"
                                    ZoomAroundMouseDownPoint="True"
                                    RotateAroundMouseDownPoint="True"
+                                   ZoomSensitivity="1.5"
+                                   MinimumFieldOfView="1.5"
+                                   MaximumFieldOfView="160"
                                    PreviewMouseLeftButtonDown="Vp3D_PreviewMouseLeftButtonDown"
                                    PreviewMouseMove="Vp3D_PreviewMouseMove"
                                    PreviewMouseLeftButtonUp="Vp3D_PreviewMouseLeftButtonUp"
@@ -672,7 +681,7 @@
                                    PreviewMouseRightButtonUp="Vp3D_PreviewMouseRightButtonUp">
                     <h:DefaultLights ShowLights="False" />
                     <h:HelixViewport3D.Camera>
-                        <OrthographicCamera NearPlaneDistance="-10000" FarPlaneDistance="10000" Width="10" />
+                        <OrthographicCamera NearPlaneDistance="-30000" FarPlaneDistance="30000" Width="10" />
                     </h:HelixViewport3D.Camera>
                 </h:HelixViewport3D>
 
@@ -712,6 +721,11 @@
                         <TextBlock x:Name="txtTagSnap" Foreground="White" FontSize="10.5" FontWeight="Bold" Text="END" />
                     </Border>
                 </Canvas>
+
+                <!-- Visualizador 2D técnico para CAM/NC1 quando modo 2D está ativo -->
+                <Grid x:Name="gridCam2D" Visibility="Collapsed" Background="#141923">
+                    <Canvas x:Name="canvasCam2D" Background="#141923" ClipToBounds="True" SizeChanged="CanvasCam2D_SizeChanged" />
+                </Grid>
 
                 <!-- Overlay de Carregamento -->
                 <Border x:Name="pnlCarregando"

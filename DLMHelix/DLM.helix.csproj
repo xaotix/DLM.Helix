@@ -127,6 +127,7 @@
     <Compile Include="Renders\DwgLoader.cs" />
     <Compile Include="Renders\Render2d.Layouts.cs" />
     <Compile Include="Renders\CAMDesenho2DCanvas.cs" />
+    <Compile Include="Renders\CacheArquivoPreview.cs" />
     <Compile Include="Renders\LinhaVisual3D.cs" />
     <Compile Include="Renders\Render2d.cs" />
     <Compile Include="Texto.xaml.cs">

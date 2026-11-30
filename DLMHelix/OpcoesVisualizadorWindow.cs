@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -316,12 +317,22 @@ namespace DLM.helix
                 return grid;
             }
 
-            var topBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            var btTodos = CriarBotao("Todos", (s, e) => DefinirTodosLayers(true), Color.FromRgb(37, 99, 235), Color.FromRgb(96, 165, 250));
-            var btNenhum = CriarBotao("Nenhum", (s, e) => DefinirTodosLayers(false), Color.FromRgb(51, 65, 85), Color.FromRgb(100, 116, 139));
-            btTodos.Margin = new Thickness(0, 0, 6, 0);
+            var topBar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            var btTodos = CriarBotao("Mostrar Todos", (s, e) => DefinirTodosLayers(true), Color.FromRgb(37, 99, 235), Color.FromRgb(96, 165, 250));
+            var btNenhum = CriarBotao("Ocultar Todos", (s, e) => DefinirTodosLayers(false), Color.FromRgb(51, 65, 85), Color.FromRgb(100, 116, 139));
+            btTodos.Margin = new Thickness(0, 0, 5, 3);
+            btNenhum.Margin = new Thickness(0, 0, 5, 3);
             topBar.Children.Add(btTodos);
             topBar.Children.Add(btNenhum);
+            if (_layers.Any(l => l.SuportaCongelar))
+            {
+                var btDescong = CriarBotao("Descongelar Todos", (s, e) => DefinirCongelamentoTodosLayers(false), Color.FromRgb(15, 118, 110), Color.FromRgb(45, 212, 191));
+                var btCong = CriarBotao("Congelar Todos", (s, e) => DefinirCongelamentoTodosLayers(true), Color.FromRgb(30, 58, 138), Color.FromRgb(96, 165, 250));
+                btDescong.Margin = new Thickness(0, 0, 5, 3);
+                btCong.Margin = new Thickness(0, 0, 0, 3);
+                topBar.Children.Add(btDescong);
+                topBar.Children.Add(btCong);
+            }
             Grid.SetRow(topBar, 0);
             grid.Children.Add(topBar);
 
@@ -375,19 +386,107 @@ namespace DLM.helix
                 if (!string.IsNullOrEmpty(f) && (it.Nome ?? "").IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
 
-                var cb = new CheckBox
-                {
-                    Content = it.Quantidade > 0 ? string.Format("{0} ({1})", it.Nome, it.Quantidade) : it.Nome,
-                    IsChecked = it.Visivel,
-                    Foreground = Brushes.White,
-                    Margin = new Thickness(0, 4, 0, 4),
-                    FontSize = 12
-                };
                 var itemLocal = it;
-                cb.Checked += (s, e) => { itemLocal.Visivel = true; _aoAplicarLayers?.Invoke(_layers); };
-                cb.Unchecked += (s, e) => { itemLocal.Visivel = false; _aoAplicarLayers?.Invoke(_layers); };
-                itemLocal.CheckBox = cb;
-                _pnlLayers.Children.Add(cb);
+                if (itemLocal.SuportaCongelar)
+                {
+                    var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2), LastChildFill = true };
+
+                    var tplTgl = CriarTemplateToggleLayer();
+                    var btLigada = new ToggleButton
+                    {
+                        Template = tplTgl,
+                        IsChecked = itemLocal.Ligada,
+                        Width = 58,
+                        Height = 22,
+                        Margin = new Thickness(0, 0, 4, 0),
+                        FontSize = 10.5,
+                        FontWeight = FontWeights.SemiBold,
+                        Cursor = Cursors.Hand,
+                        ToolTip = "Ocultar / Desocultar layer (Ligada / Desligada)"
+                    };
+                    DockPanel.SetDock(btLigada, Dock.Left);
+
+                    var btCong = new ToggleButton
+                    {
+                        Template = tplTgl,
+                        IsChecked = itemLocal.Congelada,
+                        Width = 70,
+                        Height = 22,
+                        Margin = new Thickness(0, 0, 8, 0),
+                        FontSize = 10.5,
+                        FontWeight = FontWeights.SemiBold,
+                        Cursor = Cursors.Hand,
+                        ToolTip = "Congelar / Descongelar layer"
+                    };
+                    DockPanel.SetDock(btCong, Dock.Left);
+
+                    var txtNome = new TextBlock
+                    {
+                        Text = itemLocal.Quantidade > 0 ? string.Format("{0} ({1})", itemLocal.Nome, itemLocal.Quantidade) : itemLocal.Nome,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        FontSize = 11.5,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    };
+
+                    Action atualizarEstilo = () =>
+                    {
+                        btLigada.Content = itemLocal.Ligada ? "Visível" : "Oculta";
+                        btLigada.Background = itemLocal.Ligada
+                            ? new SolidColorBrush(Color.FromRgb(22, 163, 74))
+                            : new SolidColorBrush(Color.FromRgb(51, 65, 85));
+                        btLigada.Foreground = itemLocal.Ligada ? Brushes.White : new SolidColorBrush(Color.FromRgb(148, 163, 184));
+                        btLigada.BorderBrush = itemLocal.Ligada
+                            ? new SolidColorBrush(Color.FromRgb(74, 222, 128))
+                            : new SolidColorBrush(Color.FromRgb(71, 85, 105));
+
+                        btCong.Content = itemLocal.Congelada ? "Congelada" : "Livre";
+                        btCong.Background = itemLocal.Congelada
+                            ? new SolidColorBrush(Color.FromRgb(2, 132, 199))
+                            : new SolidColorBrush(Color.FromRgb(30, 41, 59));
+                        btCong.Foreground = itemLocal.Congelada ? Brushes.White : new SolidColorBrush(Color.FromRgb(148, 163, 184));
+                        btCong.BorderBrush = itemLocal.Congelada
+                            ? new SolidColorBrush(Color.FromRgb(56, 189, 248))
+                            : new SolidColorBrush(Color.FromRgb(71, 85, 105));
+
+                        txtNome.Foreground = itemLocal.Visivel
+                            ? Brushes.White
+                            : new SolidColorBrush(Color.FromRgb(100, 116, 139));
+                    };
+                    atualizarEstilo();
+
+                    btLigada.Click += (s, e) =>
+                    {
+                        itemLocal.Ligada = btLigada.IsChecked == true;
+                        atualizarEstilo();
+                        _aoAplicarLayers?.Invoke(_layers);
+                    };
+                    btCong.Click += (s, e) =>
+                    {
+                        itemLocal.Congelada = btCong.IsChecked == true;
+                        atualizarEstilo();
+                        _aoAplicarLayers?.Invoke(_layers);
+                    };
+
+                    row.Children.Add(btLigada);
+                    row.Children.Add(btCong);
+                    row.Children.Add(txtNome);
+                    _pnlLayers.Children.Add(row);
+                }
+                else
+                {
+                    var cb = new CheckBox
+                    {
+                        Content = itemLocal.Quantidade > 0 ? string.Format("{0} ({1})", itemLocal.Nome, itemLocal.Quantidade) : itemLocal.Nome,
+                        IsChecked = itemLocal.Visivel,
+                        Foreground = Brushes.White,
+                        Margin = new Thickness(0, 4, 0, 4),
+                        FontSize = 12
+                    };
+                    cb.Checked += (s, e) => { itemLocal.Visivel = true; _aoAplicarLayers?.Invoke(_layers); };
+                    cb.Unchecked += (s, e) => { itemLocal.Visivel = false; _aoAplicarLayers?.Invoke(_layers); };
+                    itemLocal.CheckBox = cb;
+                    _pnlLayers.Children.Add(cb);
+                }
             }
         }
 
@@ -398,9 +497,40 @@ namespace DLM.helix
             {
                 if (!string.IsNullOrEmpty(f) && (it.Nome ?? "").IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
-                it.Visivel = visivel;
+                it.Ligada = visivel;
                 if (it.CheckBox != null) it.CheckBox.IsChecked = visivel;
             }
+            PreencherListaLayers(f);
+            _aoAplicarLayers?.Invoke(_layers);
+        }
+
+        private static ControlTemplate CriarTemplateToggleLayer()
+        {
+            var tpl = new ControlTemplate(typeof(ToggleButton));
+            var bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            return tpl;
+        }
+
+        private void DefinirCongelamentoTodosLayers(bool congelada)
+        {
+            string f = (_txtFiltroLayers?.Text ?? "").Trim();
+            foreach (var it in _layers)
+            {
+                if (!it.SuportaCongelar) continue;
+                if (!string.IsNullOrEmpty(f) && (it.Nome ?? "").IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                it.Congelada = congelada;
+            }
+            PreencherListaLayers(f);
             _aoAplicarLayers?.Invoke(_layers);
         }
 

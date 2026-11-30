@@ -31,6 +31,7 @@ namespace DLM.helix
         {
             _preferirAba2D = selecionar2D;
             if (this.grid_vista_2d == null || this.grid_vista_3d == null) return;
+            if (this.grid_vista_info != null) this.grid_vista_info.Visibility = Visibility.Collapsed;
             if (selecionar2D && _suporta2DAtual)
             {
                 this.grid_vista_3d.Visibility = Visibility.Collapsed;
@@ -44,7 +45,8 @@ namespace DLM.helix
                         if (this.grid_vista_2d != null && this.grid_vista_2d.Visibility == Visibility.Visible &&
                             ReferenceEquals(this.MVC?.CAM, camAtual) && canvas_cam_2d != null)
                         {
-                            CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual);
+                            CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
+                
                         }
                     }));
                 }
@@ -64,6 +66,7 @@ namespace DLM.helix
             if (this.grid_vista_3d == null || this.grid_vista_2d == null) return;
 
             bool mostrar2D = (suporta3D && suporta2D) ? _preferirAba2D : suporta2D;
+            if (this.grid_vista_info != null) this.grid_vista_info.Visibility = Visibility.Collapsed;
             this.grid_vista_3d.Visibility = !mostrar2D && suporta3D ? Visibility.Visible : Visibility.Collapsed;
             this.grid_vista_2d.Visibility = mostrar2D && suporta2D ? Visibility.Visible : Visibility.Collapsed;
             AtualizarBotoesModo();
@@ -74,27 +77,153 @@ namespace DLM.helix
 
         private void AtualizarBotoesModo()
         {
-            if (bt_modo_3d == null || bt_modo_2d == null) return;
-            bt_modo_3d.Visibility = _suporta3DAtual ? Visibility.Visible : Visibility.Collapsed;
-            bt_modo_2d.Visibility = _suporta2DAtual ? Visibility.Visible : Visibility.Collapsed;
-            bt_modo_3d.IsChecked = this.grid_vista_3d != null && this.grid_vista_3d.Visibility == Visibility.Visible;
-            bt_modo_2d.IsChecked = this.grid_vista_2d != null && this.grid_vista_2d.Visibility == Visibility.Visible;
+            bool em3D = this.grid_vista_3d != null && this.grid_vista_3d.Visibility == Visibility.Visible;
+            bool em2D = this.grid_vista_2d != null && this.grid_vista_2d.Visibility == Visibility.Visible;
+            bool em2DHelix = em2D && this.grid_dxf_2d_helix != null && this.grid_dxf_2d_helix.Visibility == Visibility.Visible;
+
+            if (bt_modo_3d != null)
+            {
+                bt_modo_3d.Visibility = _suporta3DAtual ? Visibility.Visible : Visibility.Collapsed;
+                bt_modo_3d.IsChecked = em3D;
+            }
+            if (bt_modo_2d != null)
+            {
+                bt_modo_2d.Visibility = _suporta2DAtual ? Visibility.Visible : Visibility.Collapsed;
+                bt_modo_2d.IsChecked = em2D;
+            }
+            if (bt_modo_info != null)
+            {
+                bt_modo_info.Visibility = (_suporta3DAtual || _suporta2DAtual) ? Visibility.Visible : Visibility.Collapsed;
+                bt_modo_info.IsChecked = this.grid_vista_info != null && this.grid_vista_info.Visibility == Visibility.Visible;
+            }
             if (bd_seletor_modo != null)
             {
-                bd_seletor_modo.Visibility = (_suporta3DAtual && _suporta2DAtual) ? Visibility.Visible : Visibility.Collapsed;
+                bd_seletor_modo.Visibility = (_suporta3DAtual || _suporta2DAtual) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (grp_ferramentas_3d != null)
+            {
+                grp_ferramentas_3d.Visibility = em3D ? Visibility.Visible : Visibility.Collapsed;
+                if (!em3D && bt_ferramentas_3d != null) bt_ferramentas_3d.IsChecked = false;
+            }
+            if (grp_ferramentas_2d != null)
+            {
+                grp_ferramentas_2d.Visibility = em2DHelix ? Visibility.Visible : Visibility.Collapsed;
+                if (!em2DHelix && bt_ferramentas_2d != null) bt_ferramentas_2d.IsChecked = false;
             }
         }
 
         private void bt_modo_3d_Click(object sender, RoutedEventArgs e)
         {
             if (!_suporta3DAtual) return;
+            if (this.grid_vista_info != null) this.grid_vista_info.Visibility = Visibility.Collapsed;
             SelecionarAba2D(false);
         }
 
         private void bt_modo_2d_Click(object sender, RoutedEventArgs e)
         {
             if (!_suporta2DAtual) return;
+            if (this.grid_vista_info != null) this.grid_vista_info.Visibility = Visibility.Collapsed;
             SelecionarAba2D(true);
+        }
+
+        private void bt_modo_info_Click(object sender, RoutedEventArgs e)
+        {
+            if (this.grid_vista_info == null) return;
+            if (this.grid_vista_3d != null) this.grid_vista_3d.Visibility = Visibility.Collapsed;
+            if (this.grid_vista_2d != null) this.grid_vista_2d.Visibility = Visibility.Collapsed;
+            this.grid_vista_info.Visibility = Visibility.Visible;
+            PopularTabelaInfo();
+            AtualizarBotoesModo();
+        }
+
+                private void PopularTabelaInfo()
+        {
+            if (this.dg_info_arquivo == null) return;
+            var linhas = new List<Tuple<string, string>>();
+            Action<string, object> add = (k, v) =>
+            {
+                string s = v == null ? "" : v.ToString().Trim();
+                if (!string.IsNullOrEmpty(s)) linhas.Add(Tuple.Create(k, s));
+            };
+
+            var cam = this.MVC?.CAM;
+            if (cam != null)
+            {
+                var h = cam.GetCam()?.Cabecalho;
+                var p = cam.Formato?.Perfil;
+                add("Nome / Posição", cam.Nome);
+                add("Arquivo", cam.Arquivo);
+                add("Descrição", cam.Descricao);
+                if (p != null)
+                {
+                    add("Perfil (Tipo)", p.Tipo);
+                    add("Família", p.Familia);
+                    if (p.Altura > 0) add("Altura (mm)", p.Altura.ToString("0.##"));
+                    if (p.Largura > 0) add("Largura (mm)", p.Largura.ToString("0.##"));
+                    if (p.Esp > 0) add("Espessura / Alma (mm)", p.Esp.ToString("0.##"));
+                    if (p.Largura_MS > 0) add("Mesa Superior (mm)", p.Largura_MS.ToString("0.##") + " x " + p.Esp_MS.ToString("0.##"));
+                    if (p.Largura_MI > 0) add("Mesa Inferior (mm)", p.Largura_MI.ToString("0.##") + " x " + p.Esp_MI.ToString("0.##"));
+                }
+                if (cam.Comprimento > 0) add("Comprimento (mm)", cam.Comprimento.ToString("0.##"));
+                if (cam.Largura > 0) add("Largura / Corte (mm)", cam.Largura.ToString("0.##"));
+                if (cam.Espessura > 0) add("Espessura (mm)", cam.Espessura.ToString("0.##"));
+                add("Material", cam.Material);
+                if (cam.Peso > 0) add("Peso Unitário (kg)", cam.Peso.ToString("0.###"));
+                if (h != null)
+                {
+                    if (h.Quantidade > 0) add("Quantidade", h.Quantidade.ToString());
+                    if (!string.IsNullOrWhiteSpace(h.SUN_LIS) && h.SUN_LIS != "0") add("Superfície (m²)", h.SUN_LIS);
+                    add("Marca", h.Marca);
+                    add("Tratamento / Ficha", h.Tratamento);
+                    add("Prancha", h.Prancha);
+                    add("Obra", h.Obra);
+                    add("Pedido", h.Pedido);
+                    add("Etapa", h.Etapa);
+                    add("Cliente", h.Cliente);
+                    add("Revisão", h.Revisao);
+                    add("Data", h.Data);
+                    add("Software", h.Versao_Software);
+                    add("Observações", h.Nota_Principal);
+                }
+                if (cam.Formato != null)
+                {
+                    int f1 = cam.Formato.LIV1?.Furacoes?.Count ?? 0;
+                    int f2 = cam.Formato.LIV2?.Furacoes?.Count ?? 0;
+                    int f3 = cam.Formato.LIV3?.Furacoes?.Count ?? 0;
+                    int dob = cam.Formato.LIV1?.Dobras?.Count ?? 0;
+                    int rec = (cam.Formato.LIV1?.RecortesInternos?.Count ?? 0) + (cam.Formato.LIV2?.RecortesInternos?.Count ?? 0) + (cam.Formato.LIV3?.RecortesInternos?.Count ?? 0);
+                    int sld = (cam.Formato.LIV1?.Soldas?.Count(s => s != null && s.Tipo != TAB_CAM_TIPO_SOLDA._) ?? 0)
+                            + (cam.Formato.LIV2?.Soldas?.Count(s => s != null && s.Tipo != TAB_CAM_TIPO_SOLDA._) ?? 0)
+                            + (cam.Formato.LIV3?.Soldas?.Count(s => s != null && s.Tipo != TAB_CAM_TIPO_SOLDA._) ?? 0);
+                    add("Furos (LIV1 / LIV2 / LIV3)", f1 + " / " + f2 + " / " + f3);
+                    if (dob > 0) add("Dobras", dob);
+                    if (rec > 0) add("Recortes Internos", rec);
+                    if (sld > 0) add("Soldas", sld);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(this.ArquivoCarregado))
+            {
+                add("Arquivo", Path.GetFileName(this.ArquivoCarregado));
+                add("Caminho", this.ArquivoCarregado);
+                if (File.Exists(this.ArquivoCarregado))
+                {
+                    var fi = new FileInfo(this.ArquivoCarregado);
+                    add("Tamanho", fi.Length >= 1048576 ? (fi.Length / 1048576.0).ToString("0.##") + " MB" : (fi.Length / 1024.0).ToString("0.#") + " KB");
+                    add("Última Modificação", fi.LastWriteTime.ToString("dd/MM/yyyy HH:mm:ss"));
+                }
+                if (_modeloIfcAtual != null)
+                {
+                    add("Elementos 3D", _modeloIfcAtual.Elementos.Count(e => e != null && !e.EhAbertura));
+                    add("Triângulos", _modeloIfcAtual.Elementos.Where(e => e != null && !e.EhAbertura).Sum(e => e.Triangulos.Count));
+                }
+                if (this.DxfCarregado != null)
+                {
+                    add("Layers DXF", this.DxfCarregado.Layers.Count);
+                    add("Layouts DXF", this.DxfCarregado.Layouts.Count);
+                }
+            }
+
+            this.dg_info_arquivo.ItemsSource = linhas;
         }
         public HelixViewport3D View2D => this.viewPort2D;
         public HelixViewport3D View3D => this.viewPort3D;
@@ -117,13 +246,13 @@ namespace DLM.helix
         public string ArquivoCarregado { get; private set; }
         public netDxf.DxfDocument DxfCarregado { get; private set; }
 
-        public int PassosZoomIn { get; set; } = 15;
+        public int PassosZoomIn { get; set; } = 45;
         public double FatorAproximacao { get; set; } = 0.5;
 
         /// <summary>
         /// Quantas vezes (passos de scroll) o usu?rio pode afastar (Zoom Out) a partir da base.
         /// </summary>
-        public int PassosZoomOut { get; set; } = 5;
+        public int PassosZoomOut { get; set; } = 15;
 
         /// <summary>
         /// Quando verdadeiro, o zoom ? animado (interpolado a cada frame) em vez de saltar de uma vez.
@@ -647,6 +776,8 @@ namespace DLM.helix
 
         private void LimparViewports()
         {
+            if (painel_corte_3d != null) painel_corte_3d.Visibility = Visibility.Collapsed;
+            if (canvas_corte_3d != null) canvas_corte_3d.Children.Clear();
             LimparMedicoes();
             Render2d.LimparViewport(this.viewPort3D);
             Render2d.LimparViewport(this.viewPort2D);
@@ -658,6 +789,8 @@ namespace DLM.helix
         private void GarantirCameraOrtografica(HelixViewport3D viewport)
         {
             if (viewport == null) return;
+            bool eh2D = ReferenceEquals(viewport, this.viewPort2D);
+            double dist = eh2D ? 100000.0 : 50.0;
             var orthoExistente = viewport.Camera as OrthographicCamera;
             if (orthoExistente == null)
             {
@@ -665,8 +798,8 @@ namespace DLM.helix
                 var orthoCam = new OrthographicCamera
                 {
                     Width = 10,
-                    NearPlaneDistance = -10000,
-                    FarPlaneDistance = 10000
+                    NearPlaneDistance = -dist,
+                    FarPlaneDistance = dist
                 };
 
                 if (antigaCam != null)
@@ -678,10 +811,10 @@ namespace DLM.helix
 
                 viewport.Camera = orthoCam;
             }
-            else if (orthoExistente.NearPlaneDistance >= 0)
+            else if (orthoExistente.NearPlaneDistance >= 0 || (eh2D && orthoExistente.FarPlaneDistance < 10000.0))
             {
-                orthoExistente.NearPlaneDistance = -10000;
-                orthoExistente.FarPlaneDistance = 10000;
+                orthoExistente.NearPlaneDistance = -dist;
+                orthoExistente.FarPlaneDistance = dist;
             }
         }
 
@@ -706,15 +839,15 @@ namespace DLM.helix
             if (baseWidth <= 0) baseWidth = 100;
 
             double fatorPasso = FATOR_ZOOM;
-            double larguraMinima = baseWidth / Math.Pow(FATOR_ZOOM, Math.Max(PassosZoomIn, 1));
-            double larguraMaxima = baseWidth * Math.Pow(FATOR_ZOOM, Math.Max(PassosZoomOut, 1));
+            double larguraMinima = (baseWidth / Math.Pow(FATOR_ZOOM, Math.Max(PassosZoomIn, 1))) / 3.0;
+            double larguraMaxima = baseWidth * Math.Pow(FATOR_ZOOM, Math.Max(PassosZoomOut, 1)) * 3.0;
 
-            // Para modelos 3D grandes (IFC / TecnoMetal 3D), amplia o range de zoom para permitir
-            // aproximar ate detalhes de conexao (~50mm) e afastar com folga do modelo inteiro.
+            // Para modelos 3D grandes (IFC / TecnoMetal 3D), amplia 3x o range de zoom para permitir
+            // aproximar ate detalhes finos e afastar com folga do modelo inteiro.
             if (viewport == this.viewPort3D && (baseWidth > 5.0 || _modeloIfcAtual != null))
             {
-                larguraMinima = Math.Min(larguraMinima, Math.Max(0.05, baseWidth / 600.0));
-                larguraMaxima = Math.Max(larguraMaxima, baseWidth * 10.0);
+                larguraMinima = Math.Min(larguraMinima, Math.Max(0.015, baseWidth / 1800.0));
+                larguraMaxima = Math.Max(larguraMaxima, baseWidth * 30.0);
                 if (baseWidth > 10.0) fatorPasso = 1.15;
             }
 
@@ -911,6 +1044,8 @@ namespace DLM.helix
             ArquivoCarregado = caminho;
             DxfCarregado = null;
             _modeloIfcAtual = null;
+            _docDwgAtual = null;
+            _vistasTecno2DAtual = null;
             _modoPlanificado = false;
             LimparViewports();
             AtualizarBotoesDXF(false);
@@ -959,6 +1094,8 @@ namespace DLM.helix
             DxfCarregado = null;
             this.MVC.CAM = null;
             _modeloIfcAtual = null;
+            _docDwgAtual = null;
+            _vistasTecno2DAtual = null;
             LimparViewports();
 
             if (grid_cam_2d_visual != null) grid_cam_2d_visual.Visibility = Visibility.Collapsed;
@@ -1032,6 +1169,14 @@ namespace DLM.helix
                             }));
                         }, token);
 
+                        if (modeloIfc != null)
+                        {
+                            var desl = opcoes.CentralizarNaOrigem
+                                ? TecnoMetalIfcExportador.CalcularCentro(modeloTecno, opcoes)
+                                : IfcVetor.Zero;
+                            DwgMalhaIfcExportador.AnexarMalhas3DNoModeloIfc(modeloIfc, caminho, desl, null, token);
+                            LayersWindow.AplicarEstadoInicialLayers(modeloIfc);
+                        }
                         return Tuple.Create(modeloTecno, modeloIfc, textoIfc);
                     }, token);
 
@@ -1055,7 +1200,7 @@ namespace DLM.helix
                 {
                     var resDwg = await Task.Run(() =>
                     {
-                        return RenderACadSharp.CarregarDwgDireto(caminho, (atual, total, msg) =>
+                        return RenderACadSharp.CarregarDwgDireto(CacheArquivoPreview.ObterCopiaTemporaria(caminho), (atual, total, msg) =>
                         {
                             if (token.IsCancellationRequested || seq != _carregamentoSeq) return;
                             int pct = atual < 0 ? -1 : (total > 0 ? Math.Max(0, Math.Min(100, (atual * 100) / total)) : -1);
@@ -1077,24 +1222,49 @@ namespace DLM.helix
                             AbrirDwgDireto(resDwg, caminho, extend);
                             AtualizarBotoesDXF(true);
                         }, DispatcherPriority.Background);
-                        return;
                     }
+                    // Nunca converte DWG para DXF: leitura sempre direta via ACadSharp
+                    return;
                 }
 
-                var dxf = await Task.Run(() =>
+                netDxf.DxfDocument dxf = null;
+                string copiaDxf = CacheArquivoPreview.ObterCopiaTemporaria(caminho);
+                try
                 {
-                    return DwgLoader.CarregarDwgOuDxf(caminho, (atual, total, msg) =>
+                    dxf = await Task.Run(() =>
                     {
-                        if (token.IsCancellationRequested || seq != _carregamentoSeq) return;
-                        int pct = atual < 0 ? -1 : (total > 0 ? Math.Max(0, Math.Min(100, (atual * 100) / total)) : -1);
-                        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                        return DwgLoader.CarregarDwgOuDxf(copiaDxf, (atual, total, msg) =>
                         {
-                            if (seq == _carregamentoSeq && !token.IsCancellationRequested) MostrarProgressoIFC(true, pct, msg);
-                        }));
+                            if (token.IsCancellationRequested || seq != _carregamentoSeq) return;
+                            int pct = atual < 0 ? -1 : (total > 0 ? Math.Max(0, Math.Min(100, (atual * 100) / total)) : -1);
+                            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                            {
+                                if (seq == _carregamentoSeq && !token.IsCancellationRequested) MostrarProgressoIFC(true, pct, msg);
+                            }));
+                        }, token);
                     }, token);
-                }, token);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch
+                {
+                    // Fallback para DXFs de versoes antigas (ex.: AutoCAD R12) nao suportados pelo netDxf
+                    dxf = null;
+                }
 
-                if (token.IsCancellationRequested || seq != Volatile.Read(ref _carregamentoSeq) || dxf == null) return;
+                if (token.IsCancellationRequested || seq != Volatile.Read(ref _carregamentoSeq)) return;
+
+                if (dxf == null)
+                {
+                    var resDxf = await Task.Run(() => RenderACadSharp.CarregarDwgDireto(copiaDxf, null, token), token);
+                    if (token.IsCancellationRequested || seq != Volatile.Read(ref _carregamentoSeq) || resDxf == null) return;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        if (token.IsCancellationRequested || seq != Volatile.Read(ref _carregamentoSeq)) return;
+                        AbrirDwgDireto(resDxf, caminho, extend);
+                        AtualizarBotoesDXF(true);
+                    }, DispatcherPriority.Background);
+                    return;
+                }
 
                 MostrarProgressoIFC(true, 95, "Renderizando desenho...");
                 await Dispatcher.InvokeAsync(() =>
@@ -1124,6 +1294,8 @@ namespace DLM.helix
         private bool _modoPlanificado = false;
         private string _layoutDxfAtivo = "Model";
         private IfcModeloLido _modeloIfcAtual;
+        private ACadSharp.CadDocument _docDwgAtual;
+        private List<Vista2DTecnoMetal> _vistasTecno2DAtual;
         private ModeloTecnoMetal _modeloTecnoAtual;
         private string _textoIfcAtual;
 
@@ -1141,6 +1313,9 @@ namespace DLM.helix
             this.MVC.CAM = null;
             _modoPlanificado = false;
             LimparViewports();
+            _docDwgAtual = res.Documento;
+            _vistasTecno2DAtual = res.VistasTecnoMetal2D;
+            _layoutDxfAtivo = string.IsNullOrWhiteSpace(res.LayoutAtivo) ? "Model" : res.LayoutAtivo;
 
             if (res.Eh3D)
             {
@@ -1153,6 +1328,7 @@ namespace DLM.helix
                 this.viewPort3D.ShowViewCube = _opcoesRender3D.MostrarViewCube;
                 this.viewPort3D.ShowCameraTarget = false;
                 this.viewPort3D.ShowCameraInfo = false;
+                AtualizarBarraLayoutsDwgDireto(res.Layouts, _layoutDxfAtivo);
                 AtualizarBounds();
                 if (extend)
                 {
@@ -1167,6 +1343,7 @@ namespace DLM.helix
                 Set2D();
                 viewPort2D.Children.Add(Gera3d.Luz());
                 RenderACadSharp.AplicarNoViewport(viewPort2D, res);
+                AtualizarBarraLayoutsDwgDireto(res.Layouts, _layoutDxfAtivo);
                 SetView2D();
                 AtualizarBounds();
                 if (extend)
@@ -1366,7 +1543,7 @@ AtualizarBotaoPlanificado();
             {
                 var modelo = await Task.Run(() =>
                 {
-                    return IfcLeitor.LerArquivo(caminho, (atual, total, msg) =>
+                    return IfcLeitor.LerArquivo(CacheArquivoPreview.ObterCopiaTemporaria(caminho), (atual, total, msg) =>
                     {
                         if (token.IsCancellationRequested || seq != _carregamentoSeq) return;
                         int pct = total > 0 ? Math.Max(0, Math.Min(100, (atual * 100) / total)) : 0;
@@ -1512,6 +1689,8 @@ AtualizarBotaoPlanificado();
 
             this.MVC.CAM = arq;
             _modeloIfcAtual = null;
+            _docDwgAtual = null;
+            _vistasTecno2DAtual = null;
             _modoPlanificado = false;
             _isInitializedZoom = false;
 
@@ -1527,10 +1706,12 @@ AtualizarBotaoPlanificado();
             Abrir(this.MVC.CAM, extend);
         }
 
-        public void Abrir(netDxf.DxfDocument dxfDocument, bool extend = true, int maxZoom = 15, double fatorAproximacao = 0.5)
+        public void Abrir(netDxf.DxfDocument dxfDocument, bool extend = true, int maxZoom = 45, double fatorAproximacao = 0.5)
         {
             this.DxfCarregado = dxfDocument;
             _modeloIfcAtual = null;
+            _docDwgAtual = null;
+            _vistasTecno2DAtual = null;
             this.MVC.CAM = null;
             this.PassosZoomIn = maxZoom;
             this.FatorAproximacao = fatorAproximacao;
@@ -1640,18 +1821,20 @@ AtualizarBotaoPlanificado();
 
                 _modeloIfcAtual = modeloIfc;
                 RenderIFC.Renderizar(viewPort3D, modeloIfc, _opcoesRender3D);
+                AtualizarCorte3D(camAtual);
 
                 // Aba 2D para CAMs: detalhamento t?cnico visual rico fora de escala
                 if (bd_layouts_dxf != null) bd_layouts_dxf.Visibility = Visibility.Collapsed;
                 if (grid_dxf_2d_helix != null) grid_dxf_2d_helix.Visibility = Visibility.Collapsed;
                 if (grid_cam_2d_visual != null) grid_cam_2d_visual.Visibility = Visibility.Visible;
-                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual);
+                AtualizarBotoesModo();
+                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
                 if (this.grid_vista_2d != null && this.grid_vista_2d.Visibility == Visibility.Visible)
                 {
                     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                     {
                         if (ReferenceEquals(this.MVC?.CAM, camAtual) && canvas_cam_2d != null)
-                            CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual);
+                            CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
                     }));
                 }
 
@@ -1811,6 +1994,12 @@ AtualizarBotaoPlanificado();
             if (this.viewPort2D?.Camera is OrthographicCamera ortho2D)
             {
                 _est2D.LarguraBase = ortho2D.Width > 0 ? ortho2D.Width : 100;
+                double diag2D = !_est2D.Bounds.IsEmpty
+                    ? Math.Sqrt(_est2D.Bounds.SizeX * _est2D.Bounds.SizeX + _est2D.Bounds.SizeY * _est2D.Bounds.SizeY + _est2D.Bounds.SizeZ * _est2D.Bounds.SizeZ)
+                    : 10000;
+                double alcance2D = Math.Max(Math.Max(diag2D * 10.0, ortho2D.Width * 10.0), 100000.0);
+                ortho2D.NearPlaneDistance = -alcance2D;
+                ortho2D.FarPlaneDistance = alcance2D;
             }
 
             if (this.viewPort3D?.Camera is OrthographicCamera ortho3D)
@@ -1819,7 +2008,7 @@ AtualizarBotaoPlanificado();
                 double diag = !_est3D.Bounds.IsEmpty
                     ? Math.Sqrt(_est3D.Bounds.SizeX * _est3D.Bounds.SizeX + _est3D.Bounds.SizeY * _est3D.Bounds.SizeY + _est3D.Bounds.SizeZ * _est3D.Bounds.SizeZ)
                     : 100;
-                double alcance = Math.Max(1000, diag * 50);
+                double alcance = Math.Max(diag * 8.0, 2.0);
                 ortho3D.NearPlaneDistance = -alcance;
                 ortho3D.FarPlaneDistance = alcance;
             }
@@ -1832,6 +2021,38 @@ AtualizarBotaoPlanificado();
             if (viewport?.Camera is OrthographicCamera orthoCam)
             {
                 orthoCam.Width *= fatorAproximacao;
+            }
+        }
+
+                private void AtualizarCorte3D(ReadCAM camAtual)
+        {
+            if (painel_corte_3d == null || bd_corte_3d == null || canvas_corte_3d == null) return;
+            if (camAtual == null)
+            {
+                painel_corte_3d.Visibility = Visibility.Collapsed;
+                canvas_corte_3d.Children.Clear();
+                return;
+            }
+            painel_corte_3d.Visibility = Visibility.Visible;
+            bool mostrar = bt_corte_3d != null && bt_corte_3d.IsChecked == true;
+            bd_corte_3d.Visibility = mostrar ? Visibility.Visible : Visibility.Collapsed;
+            if (mostrar)
+            {
+                CAMDesenho2DCanvas.DesenharCorteCompacto(canvas_corte_3d, camAtual);
+            }
+        }
+
+        private void bt_corte_3d_Click(object sender, RoutedEventArgs e)
+        {
+            AtualizarCorte3D(this.MVC?.CAM);
+        }
+
+        private void bt_corte_2d_Click(object sender, RoutedEventArgs e)
+        {
+            var camAtual = this.MVC?.CAM;
+            if (camAtual != null && canvas_cam_2d != null)
+            {
+                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
             }
         }
 
@@ -1938,8 +2159,8 @@ AtualizarBotaoPlanificado();
                     var pcam = new PerspectiveCamera
                     {
                         FieldOfView = 45,
-                        NearPlaneDistance = 0.05,
-                        FarPlaneDistance = 100000
+                        NearPlaneDistance = 0.015,
+                        FarPlaneDistance = 1500
                     };
                     if (camAtual != null)
                     {
@@ -1953,8 +2174,8 @@ AtualizarBotaoPlanificado();
                 {
                     var ocam = new OrthographicCamera
                     {
-                        NearPlaneDistance = -10000,
-                        FarPlaneDistance = 10000,
+                        NearPlaneDistance = -50,
+                        FarPlaneDistance = 50,
                         Width = 10
                     };
                     if (camAtual != null)
@@ -2002,17 +2223,21 @@ AtualizarBotaoPlanificado();
                 if (_modeloIfcAtual != null)
                 {
                     itensLayers = LayersWindow.CriarItensIFC(_modeloIfcAtual);
-                    tituloLayers = "Layers (Por Tipo)";
+                    tituloLayers = LayersWindow.TemLayersCadIFC(_modeloIfcAtual) ? "Layers (CAD)" : "Layers (Por Tipo)";
                     aoAplicarLayers = lista =>
                     {
-                        var mapa = lista.ToDictionary(x => x.Chave, x => x.Visivel, StringComparer.OrdinalIgnoreCase);
-                        foreach (var el in _modeloIfcAtual.Elementos)
-                        {
-                            if (el == null || el.EhAbertura) continue;
-                            string grp = LayersWindow.ObterGrupoTipoIFC(el);
-                            if (mapa.TryGetValue(grp, out bool v)) el.Visivel = v;
-                        }
+                        LayersWindow.AplicarLayersNoModelo(_modeloIfcAtual, lista);
                         ReRenderizarModelo3D();
+                    };
+                }
+                else if (_docDwgAtual != null)
+                {
+                    itensLayers = LayersWindow.CriarItensDwgDireto(_docDwgAtual);
+                    tituloLayers = "Layers DWG";
+                    aoAplicarLayers = lista =>
+                    {
+                        LayersWindow.AplicarLayersDwgDireto(_docDwgAtual, lista);
+                        SelecionarLayoutDXF(_layoutDxfAtivo);
                     };
                 }
                 else if (this.DxfCarregado != null)
@@ -2081,19 +2306,20 @@ AtualizarBotaoPlanificado();
 
         public void OcultarBotaoTelaCheia()
         {
-            if (bt_tela_cheia_3d != null) bt_tela_cheia_3d.Visibility = Visibility.Collapsed;
-            if (bt_tela_cheia_2d != null) bt_tela_cheia_2d.Visibility = Visibility.Collapsed;
-            if (bt_tela_cheia_cam2d != null) bt_tela_cheia_cam2d.Visibility = Visibility.Collapsed;
+            if (bt_tela_cheia != null) bt_tela_cheia.Visibility = Visibility.Collapsed;
         }
 
         private void abrir_tela_cheia_click(object sender, RoutedEventArgs e)
         {
             try
             {
-                // Se houver modelo IFC carregado ou arquivo .IFC/.DWG 3D (sem DxfCarregado 2D), abre o Visualizador IFC completo
+                // Quando estiver em modo 2D (DWG 2D, DXF 2D ou aba 2D ativa), abre o proprio CAMViewer maximizado sem o botao tela cheia
                 string extArq = !string.IsNullOrWhiteSpace(ArquivoCarregado) ? Path.GetExtension(ArquivoCarregado).ToUpperInvariant() : "";
-                bool ehCad2D = DxfCarregado != null || (grid_vista_2d != null && grid_vista_2d.Visibility == Visibility.Visible && _modeloIfcAtual == null);
-                if (!ehCad2D && (_modeloIfcAtual != null || extArq == ".IFC" || extArq == ".DWG"))
+                bool emModo2D = this.Aba2DSelecionada
+                    || DxfCarregado != null
+                    || (_docDwgAtual != null && _modeloIfcAtual == null && !_suporta3DAtual);
+
+                if (!emModo2D && (_modeloIfcAtual != null || extArq == ".IFC" || extArq == ".DWG"))
                 {
                     var winIfc = new IfcViewerWindow();
                     winIfc.DefinirSomenteLeitura(true);
@@ -2102,6 +2328,8 @@ AtualizarBotaoPlanificado();
                         winIfc.AbrirModelo(_modeloIfcAtual, ArquivoCarregado);
                     else
                         winIfc.Abrir(ArquivoCarregado);
+                    if (this.MVC?.CAM != null)
+                        winIfc.DefinirCam2D(this.MVC.CAM, Aba2DSelecionada);
                     return;
                 }
 
@@ -2127,11 +2355,14 @@ AtualizarBotaoPlanificado();
                 string layoutAtual = _layoutDxfAtivo;
                 var camAtual = this.MVC.CAM;
                 var dxfAtual = this.DxfCarregado;
+                var docDwgAtual = _docDwgAtual;
+                var vistasTecno2DAtual = _vistasTecno2DAtual;
                 var ifcAtual = _modeloIfcAtual;
                 string arqAtual = this.ArquivoCarregado;
 
                 win.Loaded += (s, args) =>
                 {
+                    viewer.OcultarBotaoTelaCheia();
                     viewer.ArquivoCarregado = arqAtual;
                     if (camAtual != null)
                     {
@@ -2147,6 +2378,15 @@ AtualizarBotaoPlanificado();
                             viewer.SelecionarAba2D(true);
                         }
                     }
+                    else if (docDwgAtual != null)
+                    {
+                        string layAlvo = string.IsNullOrWhiteSpace(layoutAtual) ? "Model" : layoutAtual;
+                        var resLay = RenderACadSharp.CarregarLayoutDwgDireto(docDwgAtual, layAlvo, null, default(CancellationToken), vistasTecno2DAtual);
+                        if (resLay != null)
+                        {
+                            viewer.AbrirDwgDireto(resLay, arqAtual, true);
+                        }
+                    }
                     else if (ifcAtual != null)
                     {
                         viewer.AbrirModeloIFC(ifcAtual, arqAtual, true);
@@ -2158,6 +2398,10 @@ AtualizarBotaoPlanificado();
                         {
                             viewer.SelecionarLayoutDXF(layoutAtual);
                         }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(arqAtual))
+                    {
+                        viewer.Abrir(arqAtual, true);
                     }
                 };
 
@@ -2210,7 +2454,7 @@ AtualizarBotaoPlanificado();
                     : new SolidColorBrush(Color.FromRgb(51, 65, 85)));
                 bdFactory.SetValue(Border.BorderThicknessProperty, ativo ? new Thickness(1, 2, 1, 0) : new Thickness(1, 0, 1, 1));
                 bdFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(0, 0, 3, 3));
-                bdFactory.SetValue(Border.PaddingProperty, new Thickness(12, 4, 12, 4));
+                bdFactory.SetValue(Border.PaddingProperty, new Thickness(8, 2, 8, 2));
                 var cpFactory = new FrameworkElementFactory(typeof(ContentPresenter));
                 cpFactory.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
                 cpFactory.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
@@ -2227,7 +2471,7 @@ AtualizarBotaoPlanificado();
                     Margin = new Thickness(0, 0, 2, 0),
                     Foreground = ativo ? Brushes.White : new SolidColorBrush(Color.FromRgb(148, 163, 184)),
                     FontWeight = ativo ? FontWeights.SemiBold : FontWeights.Normal,
-                    FontSize = 11.5
+                    FontSize = 10.5
                 };
                 bt.Click += (s, e) =>
                 {
@@ -2242,8 +2486,30 @@ AtualizarBotaoPlanificado();
             bd_layouts_dxf.Visibility = Visibility.Visible;
         }
 
+        private void AtualizarBarraLayoutsDwgDireto(List<string> layouts, string layoutAtivo)
+        {
+            var infos = (layouts ?? new List<string> { "Model" })
+                .Select(n => new DxfLayoutInfo { Nome = n, EhPaperSpace = !string.Equals(n, "Model", StringComparison.OrdinalIgnoreCase) }).ToList();
+            AtualizarBarraLayoutsDXF(infos, layoutAtivo);
+        }
+
         private void SelecionarLayoutDXF(string nomeLayout)
         {
+            if (_docDwgAtual != null && this.DxfCarregado == null)
+            {
+                _layoutDxfAtivo = nomeLayout;
+                var resLay = RenderACadSharp.CarregarLayoutDwgDireto(_docDwgAtual, nomeLayout, null, default(CancellationToken), _vistasTecno2DAtual);
+                if (resLay == null) return;
+                Render2d.LimparViewport(this.viewPort2D);
+                this.viewPort2D.Children.Add(Gera3d.Luz());
+                RenderACadSharp.AplicarNoViewport(this.viewPort2D, resLay);
+                AtualizarBarraLayoutsDwgDireto(resLay.Layouts, _layoutDxfAtivo);
+                SetView2D();
+                AtualizarBounds();
+                _isInitializedZoom = false;
+                ZoomExtend();
+                return;
+            }
             if (this.DxfCarregado == null) return;
             _layoutDxfAtivo = nomeLayout;
             Render2dLayouts.RenderizarLayout(this.DxfCarregado, this.viewPort2D, nomeLayout);
@@ -2256,7 +2522,7 @@ AtualizarBotaoPlanificado();
         {
             if (this.MVC.CAM != null && grid_cam_2d_visual != null && grid_cam_2d_visual.Visibility == Visibility.Visible)
             {
-                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, this.MVC.CAM);
+                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, this.MVC.CAM, bt_corte_2d?.IsChecked == true);
             }
         }
 

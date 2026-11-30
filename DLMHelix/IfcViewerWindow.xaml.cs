@@ -1,4 +1,4 @@
-ï»¿using DLM.IFCEngine;
+using DLM.IFCEngine;
 using DLM.TecnoMetalDecoder;
 using HelixToolkit.Wpf;
 using Microsoft.Win32;
@@ -85,7 +85,7 @@ namespace DLM.helix
             public string CorHex { get; set; }
             public Color Cor { get; set; }
             public int Qtd { get; set; }
-            public string QtdTexto => Qtd + " pÃ§";
+            public string QtdTexto => Qtd + " pç";
         }
 
         private ModoCorVisual _modoCorVisual = ModoCorVisual.Original;
@@ -111,6 +111,7 @@ namespace DLM.helix
         private IfcModeloLido _modelo;
         private ResultadoDwgDireto _dwgDireto;
         private string _arquivoAtual;
+        private DLM.cam.ReadCAM _camAtual;
 
         private readonly HashSet<IfcMalhaElemento> _selecionados = new HashSet<IfcMalhaElemento>();
         // Inspirado no xBimXplorer (XbimMeshFragmentMap): batching por material + busca binaria O(log N) no HitTest
@@ -288,15 +289,19 @@ namespace DLM.helix
                     }));
                 };
 
+                string caminhoLeitura = await Task.Run(() => CacheArquivoPreview.ObterCopiaTemporaria(caminho), ct);
+                if (ct.IsCancellationRequested) return;
+
                 if (ext == ".IFC")
                 {
-                    var modelo = await Task.Run(() => IfcLeitor.LerArquivo(caminho, prog, ct), ct);
+                    var modelo = await Task.Run(() => IfcLeitor.LerArquivo(caminhoLeitura, prog, ct), ct);
                     if (ct.IsCancellationRequested) return;
+                    if (modelo != null) modelo.Arquivo = caminho;
                     AbrirModelo(modelo, caminho);
                 }
                 else if (ext == ".DWG")
                 {
-                    var modeloTecno = await Task.Run(() => TecnoMetalDwgLeitor.LerArquivo(caminho, true, prog, ct), ct);
+                    var modeloTecno = await Task.Run(() => TecnoMetalDwgLeitor.LerArquivo(caminhoLeitura, true, prog, ct), ct);
                     if (ct.IsCancellationRequested) return;
 
                     if (modeloTecno != null && (modeloTecno.Pecas.Count > 0 || modeloTecno.Parafusos.Count > 0))
@@ -317,12 +322,21 @@ namespace DLM.helix
 
                         var modelo = await Task.Run(() => IfcLeitor.LerTexto(textoIfc, prog, ct), ct);
                         if (ct.IsCancellationRequested) return;
-                        if (modelo != null) modelo.Arquivo = caminho;
+                        if (modelo != null)
+                        {
+                            modelo.Arquivo = caminho;
+                            var desl = opcoes.CentralizarNaOrigem
+                                ? TecnoMetalIfcExportador.CalcularCentro(modeloTecno, opcoes)
+                                : IfcVetor.Zero;
+                            await Task.Run(() => DwgMalhaIfcExportador.AnexarMalhas3DNoModeloIfc(modelo, caminhoLeitura, desl, prog, ct), ct);
+                            if (ct.IsCancellationRequested) return;
+                            LayersWindow.AplicarEstadoInicialLayers(modelo);
+                        }
                         AbrirModelo(modelo, caminho);
                     }
                     else
                     {
-                        var dwgRes = await Task.Run(() => RenderACadSharp.CarregarDwgDireto(caminho, prog, ct), ct);
+                        var dwgRes = await Task.Run(() => RenderACadSharp.CarregarDwgDireto(caminhoLeitura, prog, ct), ct);
                         if (ct.IsCancellationRequested) return;
 
                         _modelo = null;
@@ -1923,13 +1937,18 @@ namespace DLM.helix
                 if (tglRaioX != null && tglRaioX.IsChecked == true && _opcoesRender3D.Modo != ModoRenderizacao3D.RaioX)
                     _opcoesRender3D.Modo = ModoRenderizacao3D.RaioX;
 
-                var itensLayers = _modelo != null ? LayersWindow.CriarItensIFC(_modelo) : new List<LayersWindow.ItemLayer>();
+                var itensLayers = _modelo != null
+                    ? LayersWindow.CriarItensIFC(_modelo)
+                    : (_dwgDireto?.Documento != null ? LayersWindow.CriarItensDwgDireto(_dwgDireto.Documento) : new List<LayersWindow.ItemLayer>());
+                string tituloLayers = _modelo != null
+                    ? (LayersWindow.TemLayersCadIFC(_modelo) ? "Layers (CAD)" : "Layers (Por Tipo)")
+                    : (_dwgDireto?.Documento != null ? "Layers DWG" : "Layers");
 
                 var win = new OpcoesVisualizadorWindow(
                     _opcoesRender3D,
                     true,
                     itensLayers,
-                    "Layers (Por Tipo)",
+                    tituloLayers,
                     novas =>
                     {
                         bool mudouMalha =
@@ -1972,16 +1991,23 @@ namespace DLM.helix
                     },
                     lista =>
                     {
-                        if (_modelo == null) return;
-                        var mapa = lista.ToDictionary(x => x.Chave, x => x.Visivel, StringComparer.OrdinalIgnoreCase);
-                        foreach (var el in _modelo.Elementos)
+                        if (_modelo != null)
                         {
-                            if (el == null || el.EhAbertura) continue;
-                            string grp = LayersWindow.ObterGrupoTipoIFC(el);
-                            if (mapa.TryGetValue(grp, out bool v)) el.Visivel = v;
+                            LayersWindow.AplicarLayersNoModelo(_modelo, lista);
+                            ReconstruirCena3D(false);
+                            ReconstruirArvore();
                         }
-                        ReconstruirCena3D(false);
-                        ReconstruirArvore();
+                        else if (_dwgDireto?.Documento != null)
+                        {
+                            LayersWindow.AplicarLayersDwgDireto(_dwgDireto.Documento, lista);
+                            var resLay = RenderACadSharp.CarregarLayoutDwgDireto(_dwgDireto.Documento, _dwgDireto.LayoutAtivo ?? "Model");
+                            if (resLay != null)
+                            {
+                                _dwgDireto = resLay;
+                                LimparViewport();
+                                RenderACadSharp.AplicarNoViewport(vp3D, _dwgDireto);
+                            }
+                        }
                     },
                     false);
 
@@ -1992,6 +2018,62 @@ namespace DLM.helix
             {
                 MessageBox.Show("Erro ao abrir opcoes visuais: " + ex.Message, "Visual / Layers", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        public void DefinirCam2D(DLM.cam.ReadCAM cam, bool abrirEm2D = false)
+        {
+            _camAtual = cam;
+            if (tglModo2D != null)
+            {
+                tglModo2D.IsChecked = abrirEm2D;
+                AplicarModo2D(abrirEm2D);
+            }
+        }
+
+        private void TglModo2D_Click(object sender, RoutedEventArgs e)
+        {
+            AplicarModo2D(tglModo2D != null && tglModo2D.IsChecked == true);
+        }
+
+        private void AplicarModo2D(bool ativo)
+        {
+            if (_camAtual != null && gridCam2D != null && canvasCam2D != null)
+            {
+                gridCam2D.Visibility = ativo ? Visibility.Visible : Visibility.Collapsed;
+                if (vp3D != null) vp3D.Visibility = ativo ? Visibility.Collapsed : Visibility.Visible;
+                if (ativo)
+                {
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+                    {
+                        if (_camAtual != null && gridCam2D.Visibility == Visibility.Visible)
+                            CAMDesenho2DCanvas.Desenhar(canvasCam2D, _camAtual);
+                    }));
+                }
+            }
+            else
+            {
+                if (gridCam2D != null) gridCam2D.Visibility = Visibility.Collapsed;
+                if (vp3D != null) vp3D.Visibility = Visibility.Visible;
+                if (ativo)
+                {
+                    if (tglPerspectiva != null && tglPerspectiva.IsChecked == true)
+                    {
+                        tglPerspectiva.IsChecked = false;
+                        TglPerspectiva_Click(null, null);
+                    }
+                    DefinirVista(new Vector3D(0, 0, -1), new Vector3D(0, 1, 0));
+                }
+                else
+                {
+                    AplicarVistaIsometrica();
+                }
+            }
+        }
+
+        private void CanvasCam2D_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (_camAtual != null && gridCam2D != null && gridCam2D.Visibility == Visibility.Visible && canvasCam2D != null)
+                CAMDesenho2DCanvas.Desenhar(canvasCam2D, _camAtual);
         }
 
         private void TglArestas_Click(object sender, RoutedEventArgs e)
@@ -2021,8 +2103,8 @@ namespace DLM.helix
                     LookDirection = look,
                     UpDirection = up,
                     FieldOfView = 45,
-                    NearPlaneDistance = 0.05,
-                    FarPlaneDistance = 50000
+                    NearPlaneDistance = 0.015,
+                    FarPlaneDistance = 150000
                 };
             }
             else
@@ -2033,8 +2115,8 @@ namespace DLM.helix
                     LookDirection = look,
                     UpDirection = up,
                     Width = Math.Max(1.0, look.Length),
-                    NearPlaneDistance = -10000,
-                    FarPlaneDistance = 10000
+                    NearPlaneDistance = -30000,
+                    FarPlaneDistance = 30000
                 };
             }
         }
@@ -2428,7 +2510,7 @@ namespace DLM.helix
 
                 AtivarModoInterativo(
                     ModoInterativo.MedirPonto1,
-                    string.Format("Medicao: L = {0:0.#} mm (dX={1:0.#}, dY={2:0.#}, dZ={3:0.#}) â€” Clique para nova cota ou X/ESC para limpar.", dist, d.X, d.Y, d.Z));
+                    string.Format("Medicao: L = {0:0.#} mm (dX={1:0.#}, dY={2:0.#}, dZ={3:0.#}) — Clique para nova cota ou X/ESC para limpar.", dist, d.X, d.Y, d.Z));
             }
         }
 
@@ -2858,7 +2940,7 @@ namespace DLM.helix
             txtPreviewEixos.Text = string.Format("Pilares na caixa: {0} | Eixos X: {1} | Eixos Y: {2}",
                 qtdPilares, gridPrev.EixosX.Count, gridPrev.EixosY.Count);
 
-            // Desenha o cubo gigante translÃºcido cobrindo toda a planta do modelo na faixa [z0 - tolZ/2, z0 + tolZ/2]
+            // Desenha o cubo gigante translúcido cobrindo toda a planta do modelo na faixa [z0 - tolZ/2, z0 + tolZ/2]
             RemoverCuboMapear();
             const double esc = RenderIFC.ESCALA_MM_PARA_M;
             double folga = 1500.0;
@@ -3202,7 +3284,11 @@ namespace DLM.helix
                 CentralizarNaOrigem = false
             });
             var mod = IfcLeitor.LerTexto(txtIfc);
-            if (mod != null) mod.Arquivo = caminho;
+            if (mod != null)
+            {
+                mod.Arquivo = caminho;
+                LayersWindow.AplicarEstadoInicialLayers(mod);
+            }
             return mod;
         }
 
@@ -3294,7 +3380,7 @@ namespace DLM.helix
             }
             else
             {
-                txtTituloLegendaCores.Text = "Etapas no Modelo â€” aba DLM (clique para selecionar):";
+                txtTituloLegendaCores.Text = "Etapas no Modelo — aba DLM (clique para selecionar):";
                 _coresEtapas.Clear();
                 int idx = 0;
                 foreach (var g in visiveis.GroupBy(ObterEtapaElemento, StringComparer.OrdinalIgnoreCase).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))

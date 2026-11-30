@@ -19,7 +19,15 @@ namespace DLM.helix
             public string Chave { get; set; }
             public string Nome { get; set; }
             public int Quantidade { get; set; }
-            public bool Visivel { get; set; }
+            public bool Ligada { get; set; } = true;
+            public bool Congelada { get; set; } = false;
+            public bool SuportaCongelar { get; set; } = false;
+            public bool PorLayerCad { get; set; } = false;
+            public bool Visivel
+            {
+                get { return Ligada && !Congelada; }
+                set { Ligada = value; if (value) Congelada = false; }
+            }
             public CheckBox CheckBox { get; set; }
         }
 
@@ -143,10 +151,111 @@ namespace DLM.helix
             return "Outros";
         }
 
+        public static string ObterLayerCadIFC(IfcMalhaElemento el)
+        {
+            if (el?.Propriedades != null)
+            {
+                foreach (var pset in el.Propriedades.Values)
+                {
+                    if (pset == null) continue;
+                    string val;
+                    if (pset.TryGetValue("Layer", out val) && !string.IsNullOrWhiteSpace(val)) return val.Trim();
+                    if (pset.TryGetValue("LAYER", out val) && !string.IsNullOrWhiteSpace(val)) return val.Trim();
+                }
+            }
+            return "";
+        }
+
+        private static bool TentarLerBoolProp(IfcMalhaElemento el, string chave, bool padrao)
+        {
+            if (el?.Propriedades != null)
+            {
+                foreach (var pset in el.Propriedades.Values)
+                {
+                    if (pset == null) continue;
+                    string val;
+                    if (pset.TryGetValue(chave, out val) && !string.IsNullOrWhiteSpace(val))
+                    {
+                        string v = val.Trim();
+                        return v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+            return padrao;
+        }
+
+        private static void GravarBoolProp(IfcMalhaElemento el, string chave, bool valor)
+        {
+            if (el?.Propriedades == null) return;
+            foreach (var pset in el.Propriedades.Values)
+            {
+                if (pset != null && pset.ContainsKey(chave))
+                {
+                    pset[chave] = valor ? "1" : "0";
+                    return;
+                }
+            }
+            var primeiro = el.Propriedades.Values.FirstOrDefault(p => p != null);
+            if (primeiro != null)
+            {
+                primeiro[chave] = valor ? "1" : "0";
+            }
+        }
+
+        public static bool TemLayersCadIFC(IfcModeloLido modelo)
+        {
+            if (modelo?.Elementos == null) return false;
+            return modelo.Elementos.Any(e => e != null && !e.EhAbertura && !string.IsNullOrWhiteSpace(ObterLayerCadIFC(e)));
+        }
+
+        /// <summary>
+        /// Aplica o estado inicial de layers (Ligada/Congelada) lido do DWG nos elementos do modelo 3D.
+        /// Layers desligadas ou congeladas no arquivo ficam ocultas (Visivel = false).
+        /// </summary>
+        public static void AplicarEstadoInicialLayers(IfcModeloLido modelo)
+        {
+            if (modelo?.Elementos == null) return;
+            foreach (var el in modelo.Elementos)
+            {
+                if (el == null || el.EhAbertura) continue;
+                bool ligada = TentarLerBoolProp(el, "LayerLigada", true);
+                bool congelada = TentarLerBoolProp(el, "LayerCongelada", false);
+                if (!ligada || congelada)
+                {
+                    el.Visivel = false;
+                }
+            }
+        }
+
         public static List<ItemLayer> CriarItensIFC(IfcModeloLido modelo)
         {
             var res = new List<ItemLayer>();
             if (modelo?.Elementos == null) return res;
+
+            if (TemLayersCadIFC(modelo))
+            {
+                foreach (var g in modelo.Elementos
+                    .Where(e => e != null && !e.EhAbertura)
+                    .GroupBy(e => { string l = ObterLayerCadIFC(e); return string.IsNullOrWhiteSpace(l) ? "(Sem Layer)" : l; }, StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(x => x.Key))
+                {
+                    var primeiro = g.First();
+                    bool ligada = TentarLerBoolProp(primeiro, "LayerLigada", g.Any(e => e.Visivel));
+                    bool congelada = TentarLerBoolProp(primeiro, "LayerCongelada", false);
+                    res.Add(new ItemLayer
+                    {
+                        Chave = g.Key,
+                        Nome = g.Key,
+                        Quantidade = g.Count(),
+                        Ligada = ligada,
+                        Congelada = congelada,
+                        SuportaCongelar = true,
+                        PorLayerCad = true
+                    });
+                }
+                return res;
+            }
+
             foreach (var g in modelo.Elementos.Where(e => e != null && !e.EhAbertura).GroupBy(ObterGrupoTipoIFC, StringComparer.OrdinalIgnoreCase).OrderBy(x => x.Key))
             {
                 res.Add(new ItemLayer
@@ -154,10 +263,87 @@ namespace DLM.helix
                     Chave = g.Key,
                     Nome = g.Key,
                     Quantidade = g.Count(),
-                    Visivel = g.Any(e => e.Visivel)
+                    Ligada = g.Any(e => e.Visivel),
+                    Congelada = false,
+                    SuportaCongelar = false,
+                    PorLayerCad = false
                 });
             }
             return res;
+        }
+
+        public static void AplicarLayersNoModelo(IfcModeloLido modelo, List<ItemLayer> itens)
+        {
+            if (modelo?.Elementos == null || itens == null) return;
+            var mapa = new Dictionary<string, ItemLayer>(StringComparer.OrdinalIgnoreCase);
+            foreach (var it in itens)
+            {
+                if (!string.IsNullOrEmpty(it.Chave))
+                    mapa[it.Chave] = it;
+            }
+            bool porCad = itens.Any(i => i.PorLayerCad);
+            foreach (var el in modelo.Elementos)
+            {
+                if (el == null || el.EhAbertura) continue;
+                string chave = porCad
+                    ? (string.IsNullOrWhiteSpace(ObterLayerCadIFC(el)) ? "(Sem Layer)" : ObterLayerCadIFC(el))
+                    : ObterGrupoTipoIFC(el);
+                ItemLayer item;
+                if (mapa.TryGetValue(chave, out item))
+                {
+                    el.Visivel = item.Ligada && !item.Congelada;
+                    if (porCad)
+                    {
+                        GravarBoolProp(el, "LayerLigada", item.Ligada);
+                        GravarBoolProp(el, "LayerCongelada", item.Congelada);
+                    }
+                }
+            }
+        }
+
+        public static List<ItemLayer> CriarItensDwgDireto(ACadSharp.CadDocument doc)
+        {
+            var res = new List<ItemLayer>();
+            if (doc?.Layers == null) return res;
+            foreach (var lay in doc.Layers.OrderBy(l => l.Name))
+            {
+                if (lay == null || string.IsNullOrWhiteSpace(lay.Name)) continue;
+                res.Add(new ItemLayer
+                {
+                    Chave = lay.Name,
+                    Nome = lay.Name,
+                    Quantidade = 0,
+                    Ligada = lay.IsOn,
+                    Congelada = lay.Flags.HasFlag(ACadSharp.Tables.LayerFlags.Frozen),
+                    SuportaCongelar = true,
+                    PorLayerCad = true
+                });
+            }
+            return res;
+        }
+
+        public static void AplicarLayersDwgDireto(ACadSharp.CadDocument doc, List<ItemLayer> itens)
+        {
+            if (doc?.Layers == null || itens == null) return;
+            var mapa = new Dictionary<string, ItemLayer>(StringComparer.OrdinalIgnoreCase);
+            foreach (var it in itens)
+            {
+                if (!string.IsNullOrEmpty(it.Chave))
+                    mapa[it.Chave] = it;
+            }
+            foreach (var lay in doc.Layers)
+            {
+                if (lay == null || string.IsNullOrWhiteSpace(lay.Name)) continue;
+                ItemLayer item;
+                if (mapa.TryGetValue(lay.Name, out item))
+                {
+                    lay.IsOn = item.Ligada;
+                    if (item.Congelada)
+                        lay.Flags |= ACadSharp.Tables.LayerFlags.Frozen;
+                    else
+                        lay.Flags &= ~ACadSharp.Tables.LayerFlags.Frozen;
+                }
+            }
         }
 
         public static List<ItemLayer> CriarItensDXF(DxfDocument dxf)

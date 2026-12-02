@@ -477,6 +477,10 @@
                 <!-- ESQUERDA: Botão sempre visível Tela Cheia + Botão pequeno de Ferramentas (expande inline na própria barra para a direita) -->
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <!-- Botão SEMPRE visível de abrir em janela maximizada (oculto apenas quando já aberto em tela cheia) -->
+                    <Button Style="{StaticResource BotaoViewer3D}" Height="21" Click="zom_ex" ToolTip="Enquadrar (Zoom Extents)">
+                        <Path Width="10" Height="10" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+          Data="M2,5 L2,2 L5,2 M9,2 L12,2 L12,5 M12,9 L12,12 L9,12 M5,12 L2,12 L2,9" />
+                    </Button>
                     <Button x:Name="bt_tela_cheia"
                             Style="{StaticResource BotaoViewer3D}"
                             Height="21"
@@ -489,6 +493,17 @@
                               Stroke="#FFFFFF"
                               StrokeThickness="1.5" StrokeLineJoin="Round"
                               Data="M2,2 L12,2 L12,12 L2,12 Z M2,4.5 L12,4.5" />
+                    </Button>
+                    <Button x:Name="bt_abrir_externamente"
+                            Style="{StaticResource BotaoViewer3D}"
+                            Height="21"
+                            MinWidth="22"
+                            Padding="4,1"
+                            Margin="0,0,3,0"
+                            IsEnabled="False"
+                            Click="abrir_externamente_click"
+                            ToolTip="Abrir externamente">
+                        <Path Width="10" Height="10" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M9,2 L13,2 L13,6 M13,2 L7,8 M6,3 L3,3 C2.4,3 2,3.4 2,4 L2,12 C2,12.6 2.4,13 3,13 L11,13 C11.6,13 12,12.6 12,12 L12,9" />
                     </Button>
 
                     <!-- Ferramentas 3D (expande inline na barra) -->
@@ -521,10 +536,7 @@
                                 </Style>
                             </StackPanel.Style>
                             <Border Width="1" Background="#334155" Margin="2,2,3,2" />
-                            <Button Style="{StaticResource BotaoViewer3D}" Height="21" Click="zom_ex" ToolTip="Enquadrar (Zoom Extents)">
-                                <Path Width="10" Height="10" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      Data="M2,5 L2,2 L5,2 M9,2 L12,2 L12,5 M12,9 L12,12 L9,12 M5,12 L2,12 L2,9" />
-                            </Button>
+                            
                             <Button x:Name="bt_vistas_3d" Style="{StaticResource BotaoViewer3D}" Height="21" Click="bt_vistas_3d_click" ToolTip="Escolher vista 3D">
                                 <Button.ContextMenu>
                                     <ContextMenu Style="{StaticResource MenuViewer3D}">
@@ -629,12 +641,6 @@
                                 </Style>
                             </StackPanel.Style>
                             <Border Width="1" Background="#334155" Margin="2,2,3,2" />
-                            <Button Style="{StaticResource BotaoViewer3D}" Height="21" Click="zom_ex" ToolTip="Enquadrar (Zoom Extents)">
-                                <Path Width="10" Height="10" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2,5 L2,2 L5,2 M9,2 L12,2 L12,5 M12,9 L12,12 L9,12 M5,12 L2,12 L2,9" />
-                            </Button>
-                            <Button x:Name="bt_abrir_externamente" Style="{StaticResource BotaoViewer3D}" Height="21" Click="abrir_externamente_click" ToolTip="Abrir externamente">
-                                <Path Width="10" Height="10" Stretch="Uniform" Stroke="#FFFFFF" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M9,2 L13,2 L13,6 M13,2 L7,8 M6,3 L3,3 C2.4,3 2,3.4 2,4 L2,12 C2,12.6 2.4,13 3,13 L11,13 C11.6,13 12,12.6 12,12 L12,9" />
-                            </Button>
                             <Button x:Name="bt_exportar_dxf" Style="{StaticResource BotaoViewer3D}" Height="21" Click="exportar_dxf_click" ToolTip="Exportar arquivo DXF">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Width="10" Height="10" Stretch="Uniform" Margin="0,0,3,0" Stroke="#FFFFFF" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M3,1.5 L9,1.5 L12,4.5 L12,12.5 L3,12.5 Z M9,1.5 L9,4.5 L12,4.5" />
@@ -677,7 +683,7 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                                   StrokeThickness="1.5" StrokeLineJoin="Round"
                                   Data="M7,1.5 L12.5,4.5 L12.5,10.5 L7,13.5 L1.5,10.5 L1.5,4.5 Z M1.5,4.5 L7,7.5 L12.5,4.5 M7,7.5 L7,13.5" />
-                            <TextBlock Text="3D" VerticalAlignment="Center" />
+                            <TextBlock Text="3D" VerticalAlignment="Center" Foreground="White"/>
                         </StackPanel>
                     </ToggleButton>
                     <ToggleButton x:Name="bt_modo_2d"
@@ -687,6 +693,7 @@
                                   Padding="5,0"
                                   FontSize="10"
                                   IsChecked="False"
+                                  
                                   Click="bt_modo_2d_Click"
                                   ToolTip="Visualização Técnica 2D">
                         <StackPanel Orientation="Horizontal">
@@ -694,7 +701,7 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                                   StrokeThickness="1.5" StrokeLineJoin="Round"
                                   Data="M1.5,2.5 L12.5,2.5 L12.5,11.5 L1.5,11.5 Z M4.5,5.5 L9.5,5.5 M4.5,8.5 L8,8.5" />
-                            <TextBlock Text="2D" VerticalAlignment="Center" />
+                            <TextBlock Text="2D" VerticalAlignment="Center" Foreground="White"/>
                         </StackPanel>
                     </ToggleButton>
                     <ToggleButton x:Name="bt_modo_info"
@@ -711,7 +718,7 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
                                   StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   Data="M7,1.5 A5.5,5.5 0 1 0 7,12.5 A5.5,5.5 0 1 0 7,1.5 M7,6 L7,9.5 M7,4 L7,4.3" />
-                            <TextBlock Text="Info" VerticalAlignment="Center" />
+                            <TextBlock Text="Info" VerticalAlignment="Center" Foreground="White"/>
                         </StackPanel>
                     </ToggleButton>
                 </StackPanel>

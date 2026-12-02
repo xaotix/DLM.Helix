@@ -45,6 +45,7 @@ namespace DLM.helix
         public CadDocument Documento { get; set; }
         public List<string> Layouts { get; set; } = new List<string>();
         public string LayoutAtivo { get; set; } = "Model";
+        public VistaCad3D VistaAtiva { get; set; }
         public List<Vista2DTecnoMetal> VistasTecnoMetal2D { get; set; }
     }
 
@@ -121,16 +122,20 @@ namespace DLM.helix
             cancel.ThrowIfCancellationRequested();
             if (doc == null) return null;
 
+            bool modelTem3D = ModelContemEntidades3D(doc);
             string layoutInicial = "Model";
             var layouts = ObterNomesLayouts(doc);
-            foreach (var ln in layouts)
+            if (!modelTem3D)
             {
-                if (string.Equals(ln, "Model", StringComparison.OrdinalIgnoreCase)) continue;
-                var layObj = doc.Layouts?.FirstOrDefault(l => l != null && string.Equals(l.Name, ln, StringComparison.OrdinalIgnoreCase));
-                if (layObj?.AssociatedBlock?.Entities != null && layObj.AssociatedBlock.Entities.Count > 0)
+                foreach (var ln in layouts)
                 {
-                    layoutInicial = ln;
-                    break;
+                    if (string.Equals(ln, "Model", StringComparison.OrdinalIgnoreCase)) continue;
+                    var layObj = doc.Layouts?.FirstOrDefault(l => l != null && string.Equals(l.Name, ln, StringComparison.OrdinalIgnoreCase));
+                    if (LayoutTemConteudoDesenho(layObj))
+                    {
+                        layoutInicial = ln;
+                        break;
+                    }
                 }
             }
             List<Vista2DTecnoMetal> vistasTecno2D = null;
@@ -216,10 +221,10 @@ namespace DLM.helix
             double spanXY = Math.Max(
                 ctx.MaxX > ctx.MinX ? (ctx.MaxX - ctx.MinX) : 0.0,
                 ctx.MaxY > ctx.MinY ? (ctx.MaxY - ctx.MinY) : 0.0);
-            bool temPaperSpace = nomesLayouts.Count > 1;
-            bool temMalha3DReal = ctx.TotalFaces3D > 0 && spanZ > 1.0;
-            bool temWireframe3DReal = !temPaperSpace
-                && ctx.TotalDimensoes2D == 0
+            // 3DFACE / malhas 3D no Model sao SEMPRE 3D (independente de existir aba Layout1 no DWG).
+            // Aba Layout (PaperSpace) e SEMPRE 2D Top travado (ehModel == false => eh3D == false).
+            bool temMalha3DReal = ctx.TotalFaces3D > 0;
+            bool temWireframe3DReal = ctx.TotalDimensoes2D == 0
                 && spanZ > 1.0
                 && spanXY > 0.0
                 && ctx.TotalSegmentos3D >= 6
@@ -264,6 +269,7 @@ namespace DLM.helix
                 Documento = doc,
                 Layouts = nomesLayouts,
                 LayoutAtivo = layoutAlvo,
+                VistaAtiva = ehModel ? LerVistaAtiva(doc) : null,
                 VistasTecnoMetal2D = vistasTecno2D
             };
 
@@ -353,6 +359,55 @@ namespace DLM.helix
             return res;
         }
 
+        private static bool ModelContemEntidades3D(CadDocument doc)
+        {
+            var ents = doc?.ModelSpace?.Entities;
+            if (ents == null) return false;
+            foreach (var ent in ents)
+            {
+                if (ent is Face3D || ent is PolyfaceMesh || ent is PolygonMesh || ent is Mesh)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool LayoutTemConteudoDesenho(ACadSharp.Objects.Layout layObj)
+        {
+            var ents = layObj?.AssociatedBlock?.Entities;
+            if (ents == null || ents.Count == 0) return false;
+            foreach (var e in ents)
+            {
+                if (!(e is ACadSharp.Entities.Viewport))
+                    return true;
+            }
+            return false;
+        }
+
+        public static VistaCad3D LerVistaAtiva(CadDocument doc)
+        {
+            if (doc?.VPorts == null) return null;
+            ACadSharp.Tables.VPort vp = null;
+            foreach (var v in doc.VPorts)
+            {
+                if (v == null) continue;
+                if (string.Equals(v.Name, "*Active", StringComparison.OrdinalIgnoreCase))
+                {
+                    vp = v;
+                    break;
+                }
+                if (vp == null) vp = v;
+            }
+            if (vp == null) return null;
+            var d = vp.Direction;
+            double len = Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z);
+            if (len < 1e-6) return null;
+            return new VistaCad3D
+            {
+                Nome = vp.Name ?? "*Active",
+                Direcao = new DLM.IFCEngine.IfcVetor(d.X / len, d.Y / len, d.Z / len),
+                Alvo = new DLM.IFCEngine.IfcVetor(vp.Target.X, vp.Target.Y, vp.Target.Z)
+            };
+        }
         public static List<string> ObterNomesLayouts(CadDocument doc)
         {
             var lista = new List<string> { "Model" };

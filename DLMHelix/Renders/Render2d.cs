@@ -25,7 +25,7 @@ namespace DLM.helix
 
         /*
 
-         Suporte e otimizaÃ§Ã£o de alta performance para HelixToolkit 3.1.2
+         Suporte e otimização de alta performance para HelixToolkit 3.1.2
 
         */
 
@@ -406,7 +406,7 @@ namespace DLM.helix
 
             viewPort.Children.Add(s);
 
-            var t = BillboardTextVisual3D(p1.Centro(p2), "Dobra " + dob.Angulo + "Â°");
+            var t = BillboardTextVisual3D(p1.Centro(p2), "Dobra " + dob.Angulo + "°");
 
             viewPort.Children.Add(t);
         }
@@ -1144,6 +1144,7 @@ int totalLinhasInsert = linhas.Count - startLinhasIdx;
 
             return nls;
         }
+        public static bool FundoPretoTextos { get; set; } = true;
         public static BillboardTextVisual3D BillboardTextVisual3D(this P3d origin, string value, double size = 10, HorizontalAlignment horizontal = HorizontalAlignment.Center, VerticalAlignment vertical = VerticalAlignment.Center, double Rotation = 0)
         {
             return new BillboardTextVisual3D
@@ -1151,7 +1152,7 @@ int totalLinhasInsert = linhas.Count - startLinhasIdx;
                 Foreground = Brushes.Cyan,
                 Position = origin.GetPoint3D(),
                 FontSize = size,
-                Background = Brushes.Black,
+                Background = FundoPretoTextos ? Brushes.Black : Brushes.Transparent,
                 Text = value
             };
         }
@@ -1174,9 +1175,9 @@ int totalLinhasInsert = linhas.Count - startLinhasIdx;
 
             Point3D pos = origin.GetPoint3D();
 
-            // A propriedade Text deve ser atribuÃ­da por Ãºltimo para que o HelixToolkit
+            // A propriedade Text deve ser atribuída por último para que o HelixToolkit
 
-            // gere o RenderTargetBitmap e a geometria 3D apenas uma Ãºnica vez.
+            // gere o RenderTargetBitmap e a geometria 3D apenas uma única vez.
 
             var text = new TextoVisual3D
             {
@@ -1188,7 +1189,7 @@ int totalLinhasInsert = linhas.Count - startLinhasIdx;
                 FontSize = fontSize,
                 Height = height,
                 Angle = Rotation,
-                Background = System.Windows.Media.Brushes.Transparent,
+                Background = FundoPretoTextos ? System.Windows.Media.Brushes.Black : System.Windows.Media.Brushes.Transparent,
                 Bounds = new Rect3D(pos.X, pos.Y, pos.Z, 0, 0, 0),
                 Text = value
             };

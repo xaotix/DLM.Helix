@@ -6,7 +6,7 @@ using System.Windows.Media.Media3D;
 namespace DLM.helix
 {
     /// <summary>
-    /// √çcone UCS 3D customizado com escala din√¢mica proporcional ao zoom da c√¢mera.
+    /// Õcone UCS 3D customizado com escala din‚mica proporcional ao zoom da c‚mera.
     /// </summary>
     public static class UcsIcon3D
     {

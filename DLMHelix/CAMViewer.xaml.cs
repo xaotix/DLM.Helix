@@ -243,7 +243,16 @@ namespace DLM.helix
             set => Render2d.LineTypeScale = value;
         }
 
-        public string ArquivoCarregado { get; private set; }
+        private string _arquivoCarregado;
+        public string ArquivoCarregado
+        {
+            get => _arquivoCarregado;
+            private set
+            {
+                _arquivoCarregado = value;
+                AtualizarBotaoAbrirExterno();
+            }
+        }
         public netDxf.DxfDocument DxfCarregado { get; private set; }
 
         public int PassosZoomIn { get; set; } = 45;
@@ -1192,6 +1201,7 @@ namespace DLM.helix
                         _textoIfcAtual = resultadoTecno.Item3;
                         MostrarProgressoIFC(true, 98, "Renderizando modelo 3D TecnoMetal...");
                         AbrirModeloIFC(resultadoTecno.Item2, caminho, extend, _modeloTecnoAtual.VistaAtiva);
+                        AtualizarBarraLayoutsTecnoMetalAsync(caminho, seq, token);
                         return;
                     }
                 }
@@ -1332,7 +1342,7 @@ namespace DLM.helix
                 AtualizarBounds();
                 if (extend)
                 {
-                    Isometric();
+                    AplicarVistaCad3D(res.VistaAtiva);
                     ZoomExtend();
                 }
             }
@@ -1391,7 +1401,7 @@ AtualizarBotaoPlanificado();
             AtualizarBounds();
             if (extend)
             {
-                Isometric();
+                AplicarVistaCad3D(vistaCad);
                 ZoomExtend();
             }
         }
@@ -1688,6 +1698,7 @@ AtualizarBotaoPlanificado();
             AplicarAbaPreferida(true, true);
 
             this.MVC.CAM = arq;
+            ArquivoCarregado = (arq != null && !string.IsNullOrWhiteSpace(arq.Arquivo)) ? arq.Arquivo : null;
             _modeloIfcAtual = null;
             _docDwgAtual = null;
             _vistasTecno2DAtual = null;
@@ -1895,12 +1906,26 @@ AtualizarBotaoPlanificado();
         private void right(object sender, RoutedEventArgs e) { ControleCamera.Setar(this.viewPort3D, ControleCamera.eCameraViews.Bottom, 0); SetView2D(); }
         private void zom_ex(object sender, RoutedEventArgs e) => ZoomExtend();
 
+        private string ObterCaminhoArquivoAtual()
+        {
+            if (!string.IsNullOrWhiteSpace(_arquivoCarregado) && System.IO.File.Exists(_arquivoCarregado))
+                return _arquivoCarregado;
+            if (this.MVC?.CAM != null && !string.IsNullOrWhiteSpace(this.MVC.CAM.Arquivo) && System.IO.File.Exists(this.MVC.CAM.Arquivo))
+                return this.MVC.CAM.Arquivo;
+            return _arquivoCarregado;
+        }
+
+        public void AtualizarBotaoAbrirExterno()
+        {
+            if (bt_abrir_externamente == null) return;
+            string caminho = ObterCaminhoArquivoAtual();
+            bool existe = !string.IsNullOrWhiteSpace(caminho) && System.IO.File.Exists(caminho);
+            bt_abrir_externamente.IsEnabled = existe;
+        }
+
         public void AtualizarBotoesDXF(bool arquivoExiste)
         {
-            if (bt_abrir_externamente != null)
-            {
-                bt_abrir_externamente.IsEnabled = arquivoExiste;
-            }
+            AtualizarBotaoAbrirExterno();
             if (bt_exportar_dxf != null)
             {
                 bt_exportar_dxf.Visibility = (DxfCarregado != null && !arquivoExiste) ? Visibility.Visible : Visibility.Collapsed;
@@ -1930,7 +1955,7 @@ AtualizarBotaoPlanificado();
 
         private void abrir_externamente_click(object sender, RoutedEventArgs e)
         {
-            AbrirArquivoSeguro(ArquivoCarregado);
+            AbrirArquivoSeguro(ObterCaminhoArquivoAtual());
         }
 
         private void exportar_dxf_click(object sender, RoutedEventArgs e)
@@ -2493,27 +2518,59 @@ AtualizarBotaoPlanificado();
             AtualizarBarraLayoutsDXF(infos, layoutAtivo);
         }
 
+                private async void AtualizarBarraLayoutsTecnoMetalAsync(string caminho, int seq, CancellationToken token)
+        {
+            try
+            {
+                var doc = await Task.Run(() =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    string copia = CacheArquivoPreview.ObterCopiaTemporaria(caminho);
+                    if (string.IsNullOrWhiteSpace(copia) || !File.Exists(copia)) return null;
+                    using (var fs = new FileStream(copia, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var reader = new ACadSharp.IO.DwgReader(fs))
+                        return reader.Read();
+                }, token);
+
+                if (token.IsCancellationRequested || seq != Volatile.Read(ref _carregamentoSeq) || doc == null) return;
+                _docDwgAtual = doc;
+                var layouts = RenderACadSharp.ObterNomesLayouts(doc);
+                _layoutDxfAtivo = "Model";
+                AtualizarBarraLayoutsDwgDireto(layouts, _layoutDxfAtivo);
+            }
+            catch { }
+        }
+
         private void SelecionarLayoutDXF(string nomeLayout)
         {
+            bool ehModel = string.Equals(nomeLayout, "Model", StringComparison.OrdinalIgnoreCase);
+
+            // Se for modelo 3D TecnoMetal voltando para a aba Model, restaura o 3D TecnoMetal
+            if (ehModel && _modeloTecnoAtual != null && _modeloIfcAtual != null && this.DxfCarregado == null)
+            {
+                _layoutDxfAtivo = "Model";
+                var layouts = _docDwgAtual != null ? RenderACadSharp.ObterNomesLayouts(_docDwgAtual) : new List<string> { "Model" };
+                AbrirModeloIFC(_modeloIfcAtual, ArquivoCarregado, true, _modeloTecnoAtual.VistaAtiva);
+                AtualizarBarraLayoutsDwgDireto(layouts, _layoutDxfAtivo);
+                return;
+            }
+
             if (_docDwgAtual != null && this.DxfCarregado == null)
             {
                 _layoutDxfAtivo = nomeLayout;
                 var resLay = RenderACadSharp.CarregarLayoutDwgDireto(_docDwgAtual, nomeLayout, null, default(CancellationToken), _vistasTecno2DAtual);
                 if (resLay == null) return;
-                Render2d.LimparViewport(this.viewPort2D);
-                this.viewPort2D.Children.Add(Gera3d.Luz());
-                RenderACadSharp.AplicarNoViewport(this.viewPort2D, resLay);
-                AtualizarBarraLayoutsDwgDireto(resLay.Layouts, _layoutDxfAtivo);
-                SetView2D();
-                AtualizarBounds();
-                _isInitializedZoom = false;
-                ZoomExtend();
+
+                // AbrirDwgDireto decide 3D (Model 3D) vs 2D Top travado (Layout PaperSpace ou Model 2D)
+                AbrirDwgDireto(resLay, ArquivoCarregado, true);
                 return;
             }
+
             if (this.DxfCarregado == null) return;
             _layoutDxfAtivo = nomeLayout;
             Render2dLayouts.RenderizarLayout(this.DxfCarregado, this.viewPort2D, nomeLayout);
             AtualizarBarraLayoutsDXF(Render2dLayouts.ObterLayouts(this.DxfCarregado), _layoutDxfAtivo);
+            if (!ehModel) Set2D();
             _isInitializedZoom = false;
             ZoomExtend();
         }

@@ -8,20 +8,20 @@ using System.Windows.Media.Media3D;
 namespace DLM.helix
 {
     /// <summary>
-    /// Acompanhamento da c√¢mera da vista 2D para overlays WPF desenhados sobre o visualizador
-    /// (marcadores, √≠cones, al√ßas de arraste, linhas de snap...).
+    /// Acompanhamento da c‚mera da vista 2D para overlays WPF desenhados sobre o visualizador
+    /// (marcadores, Ìcones, alÁas de arraste, linhas de snap...).
     /// <para>
-    /// PADR√ÉO: overlays se reposicionam no evento <see cref="CameraMudou"/> e convertem coordenadas com
-    /// <see cref="MundoParaTela"/> / <see cref="TelaParaMundo"/>. N√£o usar <c>CompositionTarget.Rendering</c> para isso:
-    /// o zoom animado do visualizador roda no pr√≥prio Rendering e o overlay ficaria um quadro defasado
+    /// PADR√O: overlays se reposicionam no evento <see cref="CameraMudou"/> e convertem coordenadas com
+    /// <see cref="MundoParaTela"/> / <see cref="TelaParaMundo"/>. N„o usar <c>CompositionTarget.Rendering</c> para isso:
+    /// o zoom animado do visualizador roda no prÛprio Rendering e o overlay ficaria um quadro defasado
     /// ("se mexendo" durante o zoom). O tamanho dos marcadores deve acompanhar o desenho (fator = pixels por unidade).
     /// </para>
     /// </summary>
     public partial class CAMViewer
     {
         /// <summary>
-        /// Disparado no mesmo instante em que a c√¢mera 2D muda (zoom, pan, anima√ß√£o do zoom, enquadrar)
-        /// ou a vista muda de tamanho. S√≥ dispara quando o enquadramento realmente mudou.
+        /// Disparado no mesmo instante em que a c‚mera 2D muda (zoom, pan, animaÁ„o do zoom, enquadrar)
+        /// ou a vista muda de tamanho. SÛ dispara quando o enquadramento realmente mudou.
         /// </summary>
         public event EventHandler CameraMudou;
 
@@ -31,7 +31,7 @@ namespace DLM.helix
         private Vector3D _estLook, _estUp;
         private double _estLargura, _estW, _estH;
 
-        /// <summary>Pixels de tela por unidade do desenho na vista 2D (0 se indispon√≠vel).</summary>
+        /// <summary>Pixels de tela por unidade do desenho na vista 2D (0 se indisponÌvel).</summary>
         public double PixelsPorUnidade
         {
             get
@@ -48,7 +48,7 @@ namespace DLM.helix
             if (_observandoCamera) return;
             _observandoCamera = true;
 
-            // HelixViewport3D.Camera repassa a c√¢mera do Viewport3D interno: observa a troca de c√¢mera nele
+            // HelixViewport3D.Camera repassa a c‚mera do Viewport3D interno: observa a troca de c‚mera nele
             if (this.viewPort2D?.Viewport != null)
                 DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Viewport3D.CameraProperty, typeof(System.Windows.Controls.Viewport3D))
                     ?.AddValueChanged(this.viewPort2D.Viewport, (s, e) => ObservarCamera2D());
@@ -114,8 +114,8 @@ namespace DLM.helix
         }
 
         /// <summary>
-        /// Ponto do desenho ‚Üí ponto na tela, relativo a <paramref name="relativoA"/> (ex.: o Canvas do overlay);
-        /// nulo = relativo √† pr√≥pria vista 2D. Retorna nulo se a vista ainda n√£o tem tamanho/c√¢mera.
+        /// Ponto do desenho \u2192 ponto na tela, relativo a <paramref name="relativoA"/> (ex.: o Canvas do overlay);
+        /// nulo = relativo ‡ prÛpria vista 2D. Retorna nulo se a vista ainda n„o tem tamanho/c‚mera.
         /// </summary>
         public Point? MundoParaTela(double x, double y, double z = 0, Visual relativoA = null)
         {
@@ -131,7 +131,7 @@ namespace DLM.helix
             catch (InvalidOperationException) { return null; }
         }
 
-        /// <summary>Ponto na tela (relativo a <paramref name="relativoA"/>; nulo = vista 2D) ‚Üí ponto do desenho no plano da c√¢mera.</summary>
+        /// <summary>Ponto na tela (relativo a <paramref name="relativoA"/>; nulo = vista 2D) \u2192 ponto do desenho no plano da c‚mera.</summary>
         public Point3D? TelaParaMundo(Point pTela, Visual relativoA = null)
         {
             if (!Base2D(out var cam, out var right, out var up, out var upp)) return null;

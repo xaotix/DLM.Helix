@@ -1,4 +1,4 @@
-ï»¿using Conexoes;
+using Conexoes;
 using DLM.desenho;
 using HelixToolkit.Wpf;
 using netDxf;
@@ -83,7 +83,7 @@ namespace DLM.helix
             var comMView = layouts.FirstOrDefault(x => x.EhPaperSpace && x.QtdMViews > 0);
             if (comMView != null) return comMView.Nome;
 
-            // Senï¿½o, prefere Model se existir
+            // Senão, prefere Model se existir
             var model = layouts.FirstOrDefault(x => !x.EhPaperSpace);
             if (model != null) return model.Nome;
 
@@ -145,7 +145,7 @@ namespace DLM.helix
 
             // 1) Renderiza todas as entidades do PaperSpace (margem, carimbo, notas, etc.)
             // IMPORTANTE: Viewports (MViews) quase sempre ficam em layers desligadas (ex.: MV / Defpoints)
-            // para nï¿½o plotar a moldura, mas seu conteï¿½do do ModelSpace DEVE ser renderizado!
+            // para não plotar a moldura, mas seu conteúdo do ModelSpace DEVE ser renderizado!
             foreach (var ent in lay.AssociatedBlock.Entities)
             {
                 if (ent == null) continue;
@@ -165,7 +165,7 @@ namespace DLM.helix
                 RenderizarEntidade(ent, origem, espessura, linhas, textos);
             }
 
-            // 2) Renderiza o conteï¿½do do ModelSpace projetado e recortado dentro de cada MView
+            // 2) Renderiza o conteúdo do ModelSpace projetado e recortado dentro de cada MView
             if (mviews.Count > 0)
             {
                 var modelPorLayer = ColetarEntidadesModelSpacePorLayer(dxf);
@@ -202,7 +202,7 @@ namespace DLM.helix
                         }
                     }
 
-                    // Base ortonormal DCS (WCS -> DCS -> PaperSpace) conforme especificaï¿½ï¿½o DXF/AutoCAD
+                    // Base ortonormal DCS (WCS -> DCS -> PaperSpace) conforme especificação DXF/AutoCAD
                     double escala = mv.ViewHeight > 1e-6 ? (mv.Height / mv.ViewHeight) : 1.0;
                     Vector3D dcsX, dcsY;
                     CalcularBaseDCS(mv.ViewDirection, mv.TwistAngle, out dcsX, out dcsY);
@@ -301,7 +301,7 @@ namespace DLM.helix
             if (ReferenceEquals(vp, lay.Viewport)) return false;
             if (vp.Width <= 1e-3 || vp.Height <= 1e-3 || vp.ViewHeight <= 1e-3) return false;
 
-            // Exclui o viewport raiz do prï¿½prio PaperSpace (que tem Center == ViewCenter e Height == ViewHeight)
+            // Exclui o viewport raiz do próprio PaperSpace (que tem Center == ViewCenter e Height == ViewHeight)
             bool ehRaizPaperSpace =
                 Math.Abs(vp.Center.X - vp.ViewCenter.X) < 1e-2 &&
                 Math.Abs(vp.Center.Y - vp.ViewCenter.Y) < 1e-2 &&
@@ -504,7 +504,7 @@ namespace DLM.helix
             catch { }
         }
 
-        // Clipping Cohen-Sutherland 2D para recortar linhas no retï¿½ngulo do MView
+        // Clipping Cohen-Sutherland 2D para recortar linhas no retângulo do MView
         private static int OutCode(double x, double y, double minX, double minY, double maxX, double maxY)
         {
             int c = 0;

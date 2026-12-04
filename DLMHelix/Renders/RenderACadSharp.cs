@@ -630,6 +630,14 @@ namespace DLM.helix
             if (ent.Layer != null && (!ent.Layer.IsOn || ent.Layer.Flags.HasFlag(ACadSharp.Tables.LayerFlags.Frozen))) return;
             if (ent.Layer != null && ctx.LayersCongeladasMView != null && ctx.LayersCongeladasMView.Contains(ent.Layer.Name ?? "")) return;
 
+            // atributos: oculto (Hidden) nunca aparece; a definição de atributo do bloco só aparece se for constante
+            // (as demais são substituídas pelo atributo da inserção, como no AutoCAD)
+            if (ent is AttributeBase atrib)
+            {
+                if (atrib.Flags.HasFlag(AttributeFlags.Hidden)) return;
+                if (ent is AttributeDefinition && !atrib.Flags.HasFlag(AttributeFlags.Constant)) return;
+            }
+
             ctx.TotalEntidades++;
             Color cor = ResolverCor(ent, corHerdada, ctx.FundoEscuro);
 

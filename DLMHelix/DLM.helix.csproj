@@ -38,10 +38,6 @@
     <Reference Include="ACadSharp">
       <HintPath>..\..\DLLS\ACadSharp.dll</HintPath>
     </Reference>
-    <Reference Include="DLM, Version=6.0.0.27, Culture=neutral, processorArchitecture=MSIL">
-      <SpecificVersion>False</SpecificVersion>
-      <HintPath>..\..\DLLS\DLM.dll</HintPath>
-    </Reference>
     <Reference Include="Microsoft.Extensions.Logging, Version=2.1.1.0, Culture=neutral, PublicKeyToken=adb9793829ddae60, processorArchitecture=MSIL">
       <SpecificVersion>False</SpecificVersion>
       <HintPath>..\..\DLLS\Microsoft.Extensions.Logging.dll</HintPath>
@@ -216,6 +212,10 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\DLM\DLM.csproj">
+      <Project>{A7671BFD-A1FF-49F0-8A43-6AD124C1A8AD}</Project>
+      <Name>DLM</Name>
+    </ProjectReference>
     <ProjectReference Include="..\..\DLM.IFCEngine\DLM.IFCEngine\DLM.IFCEngine.csproj">
       <Project>{C10DF59A-1412-423D-A61E-CF94A8EF1C25}</Project>
       <Name>DLM.IFCEngine</Name>

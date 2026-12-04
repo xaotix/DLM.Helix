@@ -22,10 +22,15 @@ namespace DLM.helix
     public class TextoDwgDireto
     {
         public string Texto;
+        /// <summary>Ponto de ancoragem já ajustado (base do quadro do texto, alinhamento horizontal em <see cref="Horizontal"/>).</summary>
         public Point3D Posicao;
         public Color Cor;
+        /// <summary>Altura do quadro do texto (linha inteira), já convertida da altura da maiúscula do AutoCAD.</summary>
         public double Altura;
         public double RotacaoGraus;
+        public HorizontalAlignment Horizontal = HorizontalAlignment.Left;
+        /// <summary>Fator de largura do estilo/texto (WidthFactor), aplicado na direção do texto.</summary>
+        public double FatorLargura = 1.0;
     }
 
     /// <summary>
@@ -66,6 +71,31 @@ namespace DLM.helix
 
         private static readonly Regex RxMTextForm = new Regex(@"\\[A-Za-z][^;]*;|[{}]", RegexOptions.Compiled);
 
+        // A altura do texto no AutoCAD é a altura da maiúscula; o TextVisual3D usa a altura da linha inteira.
+        private static readonly FontFamily FonteTextos = new FontFamily("Arial");
+        private static readonly double EmLinha;     // altura da linha (em)
+        private static readonly double EmBaseline;  // topo da linha até a linha de base (em)
+        private static readonly double EmMaiuscula; // altura da maiúscula (em)
+
+        static RenderACadSharp()
+        {
+            double ls = 1.149, bl = 0.905, cap = 0.716;
+            try
+            {
+                if (FonteTextos.LineSpacing > 0) ls = FonteTextos.LineSpacing;
+                if (FonteTextos.Baseline > 0) bl = FonteTextos.Baseline;
+                var tf = new Typeface(FonteTextos, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+                if (tf.CapsHeight > 0) cap = tf.CapsHeight;
+            }
+            catch (Exception ex)
+            {
+                Conexoes.Extensoes_Alerta.Alerta(ex, "Métricas da fonte dos textos DWG");
+            }
+            EmLinha = ls;
+            EmBaseline = bl;
+            EmMaiuscula = cap;
+        }
+
         private class GrupoMalha
         {
             public readonly Color Cor;
@@ -91,6 +121,8 @@ namespace DLM.helix
             public bool LimiteLinhasAtingido;
             public bool FundoEscuro = true;
             public Rect? RecorteClip2D;
+            /// <summary>Layers congeladas na MView em processamento (VPLAYER).</summary>
+            public HashSet<string> LayersCongeladasMView;
         }
 
         public static ResultadoDwgDireto CarregarDwgDireto(
@@ -437,17 +469,24 @@ namespace DLM.helix
             double pcx = vpEnt.Center.X;
             double pcy = vpEnt.Center.Y;
 
+            // ViewCenter está no DCS, cuja origem é o ViewTarget: sem descontar o alvo o desenho sai deslocado
             var m = Matrix3D.Identity;
-            m.Translate(new Vector3D(-vcx, -vcy, 0));
-            m.Scale(new Vector3D(escala, escala, escala));
+            m.Translate(new Vector3D(-vpEnt.ViewTarget.X, -vpEnt.ViewTarget.Y, -vpEnt.ViewTarget.Z));
+            m.Append(MatrizWcsParaDcs(vpEnt.ViewDirection));
             if (Math.Abs(vpEnt.TwistAngle) > 1e-6)
             {
                 m.Rotate(new Quaternion(new Vector3D(0, 0, 1), vpEnt.TwistAngle * 180.0 / Math.PI));
             }
+            m.Translate(new Vector3D(-vcx, -vcy, 0));
+            m.Scale(new Vector3D(escala, escala, 0));
             m.Translate(new Vector3D(pcx, pcy, 0));
 
             var clipAnterior = ctx.RecorteClip2D;
+            var congeladasAnterior = ctx.LayersCongeladasMView;
             ctx.RecorteClip2D = new Rect(pcx - vpEnt.Width * 0.5, pcy - vpEnt.Height * 0.5, vpEnt.Width, vpEnt.Height);
+            ctx.LayersCongeladasMView = vpEnt.FrozenLayers != null && vpEnt.FrozenLayers.Count > 0
+                ? new HashSet<string>(vpEnt.FrozenLayers.Where(l => l != null && !string.IsNullOrEmpty(l.Name)).Select(l => l.Name), StringComparer.OrdinalIgnoreCase)
+                : null;
             try
             {
                 foreach (var ent in doc.ModelSpace.Entities)
@@ -460,7 +499,40 @@ namespace DLM.helix
             finally
             {
                 ctx.RecorteClip2D = clipAnterior;
+                ctx.LayersCongeladasMView = congeladasAnterior;
             }
+        }
+
+        /// <summary>
+        /// Rotação WCS -> DCS da MView (eixo Z = direção de vista; X = Zwcs x dir, como no AutoCAD).
+        /// Vista de topo (0,0,1) = identidade.
+        /// </summary>
+        private static Matrix3D MatrizWcsParaDcs(XYZ direcao)
+        {
+            var z = new Vector3D(direcao.X, direcao.Y, direcao.Z);
+            if (z.LengthSquared < 1e-12) return Matrix3D.Identity;
+            z.Normalize();
+            if (Math.Abs(z.X) < 1e-9 && Math.Abs(z.Y) < 1e-9 && z.Z > 0) return Matrix3D.Identity;
+
+            Vector3D x;
+            if (Math.Abs(z.X) < 1e-9 && Math.Abs(z.Y) < 1e-9)
+            {
+                x = new Vector3D(-1, 0, 0);
+            }
+            else
+            {
+                x = Vector3D.CrossProduct(new Vector3D(0, 0, 1), z);
+                x.Normalize();
+            }
+            var y = Vector3D.CrossProduct(z, x);
+            y.Normalize();
+
+            // WPF: ponto linha * matriz -> colunas = eixos do DCS
+            return new Matrix3D(
+                x.X, y.X, z.X, 0,
+                x.Y, y.Y, z.Y, 0,
+                x.Z, y.Z, z.Z, 0,
+                0, 0, 0, 1);
         }
 
                 private static void ProcessarVistasTecno2D(List<Vista2DTecnoMetal> vistas, Matrix3D tf, ContextoLeitura ctx, CancellationToken cancel)
@@ -511,12 +583,37 @@ namespace DLM.helix
             {
                 foreach (var t in res.Textos)
                 {
-                    if (string.IsNullOrWhiteSpace(t.Texto)) continue;
-                    var br = new SolidColorBrush(t.Cor);
-                    br.Freeze();
-                    double alt = Math.Max(0.5, t.Altura);
-                    var tv = t.Texto.TextVisual3D(new P3d(t.Posicao.X, t.Posicao.Y, t.Posicao.Z), br, alt, HorizontalAlignment.Left, VerticalAlignment.Bottom, t.RotacaoGraus);
-                    if (tv != null) vp.Children.Add(tv);
+                    if (string.IsNullOrWhiteSpace(t.Texto) || t.Altura <= 1e-9) continue;
+                    double rad = t.RotacaoGraus * Math.PI / 180.0;
+                    var dir = new Vector3D(Math.Cos(rad), Math.Sin(rad), 0);
+                    var tv = new TextoVisual3D
+                    {
+                        Foreground = TextoVisual3D.GetBrush(t.Cor),
+                        // sem fundo: o fundo preto escurecia as letras finas ao reduzir a imagem do texto
+                        Background = Brushes.Transparent,
+                        FontFamily = FonteTextos,
+                        FontSize = 40,
+                        TextDirection = dir,
+                        UpDirection = new Vector3D(-dir.Y, dir.X, 0),
+                        HorizontalAlignment = t.Horizontal,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Position = t.Posicao,
+                        Height = t.Altura,
+                        Bounds = new Rect3D(t.Posicao.X, t.Posicao.Y, t.Posicao.Z, 0, 0, 0),
+                        Text = t.Texto
+                    };
+                    if (Math.Abs(t.FatorLargura - 1.0) > 1e-3)
+                    {
+                        // fator de largura (ex.: 0,7 do romans) na direção do texto, em torno da âncora
+                        var m = Matrix3D.Identity;
+                        m.Translate(new Vector3D(-t.Posicao.X, -t.Posicao.Y, -t.Posicao.Z));
+                        m.Rotate(new Quaternion(new Vector3D(0, 0, 1), -t.RotacaoGraus));
+                        m.Scale(new Vector3D(t.FatorLargura, 1, 1));
+                        m.Rotate(new Quaternion(new Vector3D(0, 0, 1), t.RotacaoGraus));
+                        m.Translate(new Vector3D(t.Posicao.X, t.Posicao.Y, t.Posicao.Z));
+                        tv.Transform = new MatrixTransform3D(m);
+                    }
+                    vp.Children.Add(tv);
                 }
             }
         }
@@ -531,6 +628,7 @@ namespace DLM.helix
         {
             if (ent == null || ent.IsInvisible) return;
             if (ent.Layer != null && (!ent.Layer.IsOn || ent.Layer.Flags.HasFlag(ACadSharp.Tables.LayerFlags.Frozen))) return;
+            if (ent.Layer != null && ctx.LayersCongeladasMView != null && ctx.LayersCongeladasMView.Contains(ent.Layer.Name ?? "")) return;
 
             ctx.TotalEntidades++;
             Color cor = ResolverCor(ent, corHerdada, ctx.FundoEscuro);
@@ -599,14 +697,54 @@ namespace DLM.helix
 
             if (ent is TextEntity txt)
             {
-                AdicionarTexto(ctx, txt.Value, txt.InsertPoint, cor, txt.Height, txt.Rotation * 180.0 / Math.PI, tf);
+                var ha = txt.HorizontalAlignment;
+                var va = txt.VerticalAlignment;
+                // fora de Esquerda/Linha de base o AutoCAD posiciona pelo AlignmentPoint
+                bool usaAlinhamento = ha != TextHorizontalAlignment.Left || va != TextVerticalAlignmentType.Baseline;
+                var pRef = usaAlinhamento ? txt.AlignmentPoint : txt.InsertPoint;
+                var h = HorizontalAlignment.Left;
+                double vertical = 0.0; // 0 = linha de base; 1 = topo da maiúscula; 0.5 = meio
+                bool descendente = false;
+                switch (ha)
+                {
+                    case TextHorizontalAlignment.Center: h = HorizontalAlignment.Center; break;
+                    case TextHorizontalAlignment.Right: h = HorizontalAlignment.Right; break;
+                    case TextHorizontalAlignment.Middle: h = HorizontalAlignment.Center; vertical = 0.5; break;
+                    case TextHorizontalAlignment.Aligned:
+                    case TextHorizontalAlignment.Fit:
+                        h = HorizontalAlignment.Center;
+                        pRef = new XYZ((txt.InsertPoint.X + txt.AlignmentPoint.X) * 0.5, (txt.InsertPoint.Y + txt.AlignmentPoint.Y) * 0.5, (txt.InsertPoint.Z + txt.AlignmentPoint.Z) * 0.5);
+                        break;
+                }
+                if (ha != TextHorizontalAlignment.Middle)
+                {
+                    if (va == TextVerticalAlignmentType.Top) vertical = 1.0;
+                    else if (va == TextVerticalAlignmentType.Middle) vertical = 0.5;
+                    else if (va == TextVerticalAlignmentType.Bottom) descendente = true;
+                }
+                double wf = txt.WidthFactor > 1e-6 ? txt.WidthFactor : 1.0;
+                AdicionarTexto(ctx, txt.Value, pRef, cor, txt.Height, txt.Rotation, tf, h, vertical, descendente, 1, wf);
                 return;
             }
 
             if (ent is MText mtxt)
             {
                 string limpo = LimparMText(mtxt.Value);
-                AdicionarTexto(ctx, limpo, mtxt.InsertPoint, cor, mtxt.Height, mtxt.Rotation * 180.0 / Math.PI, tf);
+                int linhas = Math.Max(1, limpo.Split('\n').Length);
+                var h = HorizontalAlignment.Left;
+                double vertical = 1.0;
+                switch (mtxt.AttachmentPoint)
+                {
+                    case AttachmentPointType.TopCenter: h = HorizontalAlignment.Center; break;
+                    case AttachmentPointType.TopRight: h = HorizontalAlignment.Right; break;
+                    case AttachmentPointType.MiddleLeft: vertical = 0.5; break;
+                    case AttachmentPointType.MiddleCenter: h = HorizontalAlignment.Center; vertical = 0.5; break;
+                    case AttachmentPointType.MiddleRight: h = HorizontalAlignment.Right; vertical = 0.5; break;
+                    case AttachmentPointType.BottomLeft: vertical = 0.0; break;
+                    case AttachmentPointType.BottomCenter: h = HorizontalAlignment.Center; vertical = 0.0; break;
+                    case AttachmentPointType.BottomRight: h = HorizontalAlignment.Right; vertical = 0.0; break;
+                }
+                AdicionarTexto(ctx, limpo, mtxt.InsertPoint, cor, mtxt.Height, mtxt.Rotation, tf, h, vertical, false, linhas, 1.0);
                 return;
             }
 
@@ -734,21 +872,66 @@ namespace DLM.helix
             return r.Trim();
         }
 
-        private static void AdicionarTexto(ContextoLeitura ctx, string texto, XYZ pos, Color cor, double altura, double rotGraus, Matrix3D tf)
+        /// <summary>
+        /// Texto com a escala do arquivo: altura = altura da maiúscula (como no AutoCAD), já transformada por bloco/MView.
+        /// vertical: posição do ponto em relação à 1ª/última linha (0 = linha de base da última, 0,5 = meio, 1 = topo da maiúscula da 1ª).
+        /// </summary>
+        private static void AdicionarTexto(ContextoLeitura ctx, string texto, XYZ pos, Color cor, double altura, double rotRad, Matrix3D tf,
+            HorizontalAlignment horizontal, double vertical, bool descendente, int linhas, double fatorLargura)
         {
             if (string.IsNullOrWhiteSpace(texto) || ctx.Textos.Count >= LIMITE_TEXTOS) return;
             var pt = Transformar(pos, tf);
             if (ctx.RecorteClip2D.HasValue && !ctx.RecorteClip2D.Value.Contains(pt.X, pt.Y)) return;
-            double escala = Math.Sqrt(tf.M11 * tf.M11 + tf.M12 * tf.M12);
-            if (escala <= 1e-6) escala = 1.0;
-            double alt = Math.Max(0.5, (altura > 0 ? altura : 2.5) * escala);
+
+            // direção e "para cima" do texto passando pelo bloco/MView (rotação do bloco, escala, espelho)
+            var dir = tf.Transform(new Vector3D(Math.Cos(rotRad), Math.Sin(rotRad), 0));
+            var cima = tf.Transform(new Vector3D(-Math.Sin(rotRad), Math.Cos(rotRad), 0));
+            double escalaAltura = cima.Length;
+            double escalaLargura = dir.Length;
+            if (escalaAltura <= 1e-9) escalaAltura = 1.0;
+            if (escalaLargura <= 1e-9) escalaLargura = escalaAltura;
+            double rotGraus = Math.Atan2(dir.Y, dir.X) * 180.0 / Math.PI;
+
+            double hMaiuscula = (altura > 0 ? altura : 2.5) * escalaAltura;
+            if (hMaiuscula < 1e-6) return;
+            double em = hMaiuscula / EmMaiuscula;       // tamanho da fonte (em) em unidades do desenho
+            double alturaLinha = em * EmLinha;
+            int n = Math.Max(1, linhas);
+            double alturaQuadro = alturaLinha * n;
+
+            // deslocamento do ponto até a base do quadro (ao longo do "para cima")
+            double descida = em * (EmLinha - EmBaseline); // linha de base -> base da linha
+            double baseQuadro;
+            if (descendente)
+            {
+                baseQuadro = 0.0;
+            }
+            else if (n == 1)
+            {
+                baseQuadro = descida + hMaiuscula * vertical;
+            }
+            else
+            {
+                // MText: topo = topo da maiúscula da 1ª linha; base = linha de base da última; meio = centro do bloco
+                double topoParaPonto = em * (EmBaseline - EmMaiuscula);
+                if (vertical >= 0.99) baseQuadro = alturaQuadro - topoParaPonto;
+                else if (vertical <= 0.01) baseQuadro = descida;
+                else baseQuadro = alturaQuadro * 0.5;
+            }
+
+            var cimaUnit = cima;
+            cimaUnit.Normalize();
+            var ancora = pt - cimaUnit * baseQuadro;
+
             ctx.Textos.Add(new TextoDwgDireto
             {
                 Texto = texto.Trim(),
-                Posicao = pt,
+                Posicao = ancora,
                 Cor = cor,
-                Altura = alt,
-                RotacaoGraus = rotGraus
+                Altura = alturaQuadro,
+                RotacaoGraus = rotGraus,
+                Horizontal = horizontal,
+                FatorLargura = fatorLargura * (escalaLargura / escalaAltura)
             });
             ExpandirBounds(ctx, pt);
         }
@@ -847,8 +1030,13 @@ namespace DLM.helix
             if (PontosIguais(a, b)) return;
             if (ctx.RecorteClip2D.HasValue)
             {
+                // recorta o segmento no retângulo da MView (antes: linha inteira ou nada)
                 var r = ctx.RecorteClip2D.Value;
-                if (!r.Contains(a.X, a.Y) && !r.Contains(b.X, b.Y)) return;
+                double x0 = a.X, y0 = a.Y, x1 = b.X, y1 = b.Y;
+                if (!RecortarSegmento(ref x0, ref y0, ref x1, ref y1, r.Left, r.Top, r.Right, r.Bottom)) return;
+                a = new Point3D(x0, y0, a.Z);
+                b = new Point3D(x1, y1, b.Z);
+                if (PontosIguais(a, b)) return;
             }
             int k = ChaveCor(cor);
             if (!ctx.Linhas.TryGetValue(k, out var pts))
@@ -864,6 +1052,35 @@ namespace DLM.helix
                 ctx.LimiteLinhasAtingido = true;
             ExpandirBounds(ctx, a);
             ExpandirBounds(ctx, b);
+        }
+
+        /// <summary>Recorte Cohen-Sutherland (Rect do WPF: Top = menor Y, Bottom = maior Y).</summary>
+        private static bool RecortarSegmento(ref double x0, ref double y0, ref double x1, ref double y1, double minX, double minY, double maxX, double maxY)
+        {
+            int c0 = CodigoRegiao(x0, y0, minX, minY, maxX, maxY);
+            int c1 = CodigoRegiao(x1, y1, minX, minY, maxX, maxY);
+            for (int iter = 0; iter < 8; iter++)
+            {
+                if ((c0 | c1) == 0) return true;
+                if ((c0 & c1) != 0) return false;
+                int c = c0 != 0 ? c0 : c1;
+                double x, y;
+                if ((c & 8) != 0) { x = x0 + (x1 - x0) * (maxY - y0) / (y1 - y0); y = maxY; }
+                else if ((c & 4) != 0) { x = x0 + (x1 - x0) * (minY - y0) / (y1 - y0); y = minY; }
+                else if ((c & 2) != 0) { y = y0 + (y1 - y0) * (maxX - x0) / (x1 - x0); x = maxX; }
+                else { y = y0 + (y1 - y0) * (minX - x0) / (x1 - x0); x = minX; }
+                if (c == c0) { x0 = x; y0 = y; c0 = CodigoRegiao(x0, y0, minX, minY, maxX, maxY); }
+                else { x1 = x; y1 = y; c1 = CodigoRegiao(x1, y1, minX, minY, maxX, maxY); }
+            }
+            return (c0 | c1) == 0;
+        }
+
+        private static int CodigoRegiao(double x, double y, double minX, double minY, double maxX, double maxY)
+        {
+            int c = 0;
+            if (x < minX) c |= 1; else if (x > maxX) c |= 2;
+            if (y < minY) c |= 4; else if (y > maxY) c |= 8;
+            return c;
         }
 
         private static void ExpandirBounds(ContextoLeitura ctx, Point3D p)

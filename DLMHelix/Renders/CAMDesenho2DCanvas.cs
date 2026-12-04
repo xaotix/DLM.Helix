@@ -39,12 +39,73 @@ namespace DLM.helix
         private static readonly Brush BrUcsX = Freeze(new SolidColorBrush(Color.FromRgb(239, 68, 68)));
         private static readonly Brush BrUcsY = Freeze(new SolidColorBrush(Color.FromRgb(34, 197, 94)));
 
+        public class FuroHit2D
+        {
+            public FaceNum Face { get; set; }
+            public int Indice { get; set; }
+            public double Cx { get; set; }
+            public double Cy { get; set; }
+            public double RaioPx { get; set; }
+        }
+
+        public class ArestaHit2D
+        {
+            public int Indice { get; set; }
+            public double X1 { get; set; }
+            public double Y1 { get; set; }
+            public double X2 { get; set; }
+            public double Y2 { get; set; }
+            public bool Arco { get; set; }
+        }
+
+        public class VerticeHit2D
+        {
+            public int Indice { get; set; }
+            public double Cx { get; set; }
+            public double Cy { get; set; }
+        }
+
+        public class FaceArea2D
+        {
+            public FaceNum Face { get; set; }
+            public double Dx { get; set; }
+            public double Dy { get; set; }
+            public double Dw { get; set; }
+            public double Dh { get; set; }
+            public double Comp { get; set; }
+            public double Sx { get; set; }
+        }
+
+        private static readonly Brush BrFuroDestaqueFill = Freeze(new SolidColorBrush(Color.FromArgb(95, 249, 115, 22)));
+        private static readonly Brush BrFuroDestaqueStroke = Freeze(new SolidColorBrush(Color.FromRgb(234, 88, 12)));
+        private static readonly Brush BrArestaDestaque = Freeze(new SolidColorBrush(Color.FromRgb(249, 115, 22)));
+        private static readonly Brush BrVerticeFill = Freeze(new SolidColorBrush(Color.FromRgb(248, 250, 252)));
+        private static readonly Brush BrVerticeStroke = Freeze(new SolidColorBrush(Color.FromRgb(56, 189, 248)));
+        private static readonly Brush BrVerticeDestaqueFill = Freeze(new SolidColorBrush(Color.FromRgb(249, 115, 22)));
+        private static readonly Brush BrLinhaX = Freeze(new SolidColorBrush(Color.FromRgb(56, 189, 248)));
+
         private static SolidColorBrush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
 
-        public static void Desenhar(Canvas canvas, ReadCAM cam, bool mostrarCorte = false)
+        public static void Desenhar(
+            Canvas canvas,
+            ReadCAM cam,
+            bool mostrarCorte = false,
+            FaceNum? faceDestacada = null,
+            HashSet<int> indicesDestacados = null,
+            List<FuroHit2D> hitsSaida = null,
+            bool mostrarArestasVertices = false,
+            int? arestaDestacada = null,
+            List<ArestaHit2D> hitsArestasSaida = null,
+            List<VerticeHit2D> hitsVerticesSaida = null,
+            double? linhaXDestacada = null,
+            List<FaceArea2D> areasFacesSaida = null)
         {
             if (canvas == null) return;
             canvas.Children.Clear();
+            if (hitsSaida != null) hitsSaida.Clear();
+            if (hitsArestasSaida != null) hitsArestasSaida.Clear();
+            if (hitsVerticesSaida != null) hitsVerticesSaida.Clear();
+            if (areasFacesSaida != null) areasFacesSaida.Clear();
             canvas.Background = BrFundo;
             if (cam == null || cam.Formato == null || cam.Formato.Perfil == null) return;
 
@@ -54,10 +115,10 @@ namespace DLM.helix
             double margem = 8;
             double corpoY = margem;
             double corpoH = Math.Max(140, h - corpoY - margem);
-            double areaVistasW = Math.Max(260, w - margem * 2);
-            double corteW = 114;
-            double corteH = 102;
-            double painelDirX = margem + areaVistasW - corteW - 6;
+            double colDirW = mostrarCorte ? Math.Max(156, Math.Min(186, w * 0.22)) : 0;
+            double gapCol = mostrarCorte ? 6 : 0;
+            double areaVistasW = Math.Max(240, w - margem * 2 - colDirW - gapCol);
+            double painelDirX = margem + areaVistasW + gapCol;
 
             var facesVisiveis = new List<Tuple<string, Face, double, bool>>();
             var f2 = (cam.Formato.Perfil.Faces > 1 ? cam.Formato.GetLIV2_MesaParaChapa() : null) ?? cam.Formato.LIV2;
@@ -100,12 +161,12 @@ namespace DLM.helix
                 foreach (var fv in facesVisiveis)
                 {
                     double fh = alturaUtil * (fv.Item3 / somaPesos);
-                    DesenharFace(canvas, cam, fv.Item2, fv.Item1, margem + 6, curY, areaVistasW - 12, fh, compRef, soldasTodas, fv.Item4);
+                    DesenharFace(canvas, cam, fv.Item2, fv.Item1, margem + 6, curY, areaVistasW - 12, fh, compRef, soldasTodas, fv.Item4, faceDestacada, indicesDestacados, hitsSaida, mostrarArestasVertices, arestaDestacada, hitsArestasSaida, hitsVerticesSaida, linhaXDestacada, areasFacesSaida);
                     curY += fh + gap;
                 }
             }
 
-            if (mostrarCorte) DesenharPainelDireito(canvas, cam, painelDirX, corpoY + 6, corteW, corteH, soldasTodas);
+            if (mostrarCorte) DesenharPainelDireito(canvas, cam, painelDirX, corpoY, colDirW, corpoH, soldasTodas);
         }
 
         private static bool TemGeometriaFace(Face face)
@@ -147,7 +208,11 @@ namespace DLM.helix
             double w,
             double h,
             double compRef,
-            List<Tuple<string, Solda>> soldasTodas, bool ehVistaSuperior = false)
+            List<Tuple<string, Solda>> soldasTodas, bool ehVistaSuperior = false,
+            FaceNum? faceDestacada = null, HashSet<int> indicesDestacados = null, List<FuroHit2D> hitsSaida = null,
+            bool mostrarArestasVertices = false, int? arestaDestacada = null,
+            List<ArestaHit2D> hitsArestasSaida = null, List<VerticeHit2D> hitsVerticesSaida = null,
+            double? linhaXDestacada = null, List<FaceArea2D> areasFacesSaida = null)
         {
             double comp = face.Comprimento > 0 ? face.Comprimento : Math.Max(cam.Comprimento, 100);
             double larg = face.Largura > 0 ? face.Largura : Math.Max(cam.Formato.Perfil.Altura, 50);
@@ -162,7 +227,7 @@ namespace DLM.helix
             if (qtdDobras > 0) extras += ", " + qtdDobras + " dobras";
             if (qtdSoldas > 0) extras += ", " + qtdSoldas + " soldas";
 
-            string info = string.Format(CultureInfo.InvariantCulture, "{0}  ({1:0.#} x {2:0.#} mm | {3} furos{4})",
+            string info = string.Format(CultureInfo.InvariantCulture, "{0}  ({1:0} x {2:0} mm | {3} furos{4})",
                 titulo, comp, larg, qtdFuros, extras);
             AddText(canvas, info, x + 4, y + 1, 9.0, FontWeights.SemiBold, BrTextoSuave);
 
@@ -209,6 +274,20 @@ namespace DLM.helix
                 mapY = origemNoMinY
                     ? (Func<double, double>)(vy => dy + Math.Max(0, Math.Min(spanY, vy - minY)) * sy)
                     : (Func<double, double>)(vy => dy + Math.Max(0, Math.Min(spanY, maxY - vy)) * sy);
+            }
+
+            if (areasFacesSaida != null)
+            {
+                areasFacesSaida.Add(new FaceArea2D
+                {
+                    Face = face.FaceNum,
+                    Dx = dx,
+                    Dy = dy,
+                    Dw = dw,
+                    Dh = dh,
+                    Comp = comp,
+                    Sx = sx
+                });
             }
 
             if (ptsContorno.Count >= 3)
@@ -263,8 +342,8 @@ namespace DLM.helix
                     double cxPx = mapX((minRx + maxRx) * 0.5);
                     double cyPx = mapY((minRy + maxRy) * 0.5);
                     string tagRec = Math.Abs(recW - recH) <= 2.0 && rec.Coordenadas.Any(c => c.Raio > 0.05)
-                        ? string.Format(CultureInfo.InvariantCulture, "Ø{0:0.#}", recW)
-                        : string.Format(CultureInfo.InvariantCulture, "{0:0.#}x{1:0.#}", recW, recH);
+                        ? string.Format(CultureInfo.InvariantCulture, "Ø{0:0}", recW)
+                        : string.Format(CultureInfo.InvariantCulture, "{0:0}x{1:0}", recW, recH);
                     AddText(canvas, tagRec, cxPx - 16, cyPx - 6, 8.5, FontWeights.Bold, BrRecorteInt);
                 }
             }
@@ -282,7 +361,7 @@ namespace DLM.helix
                         Stroke = BrDobra, StrokeThickness = 1.2,
                         StrokeDashArray = new DoubleCollection { 6, 3 }
                     });
-                    AddText(canvas, string.Format(CultureInfo.InvariantCulture, "Dobra Y={0:0.#} ({1:0.#}°)", Math.Abs(yRaw), dob.Angulo),
+                    AddText(canvas, string.Format(CultureInfo.InvariantCulture, "Dobra Y={0:0} ({1:0}°)", Math.Abs(yRaw), dob.Angulo),
                         dx + 6, py - 11, 7.8, FontWeights.Normal, BrDobra);
                 }
             }
@@ -317,17 +396,157 @@ namespace DLM.helix
                 }
             }
 
+            if (mostrarArestasVertices && face.FaceNum == FaceNum.LIV1)
+            {
+                var verts = cam.GetVertices();
+                if (verts != null && verts.Count >= 3)
+                {
+                    int nVerts = verts.Count;
+                    for (int i = 0; i < nVerts; i++)
+                    {
+                        var v1 = verts[i];
+                        var v2 = verts[(i + 1) % nVerts];
+                        double ax1 = mapX(v1.Origem.X);
+                        double ay1 = mapY(v1.Origem.Y);
+                        double ax2 = mapX(v2.Origem.X);
+                        double ay2 = mapY(v2.Origem.Y);
+                        bool ehArco = Math.Abs(v1.Raio) > 0.001;
+
+                        if (hitsArestasSaida != null)
+                        {
+                            hitsArestasSaida.Add(new ArestaHit2D
+                            {
+                                Indice = i,
+                                X1 = ax1,
+                                Y1 = ay1,
+                                X2 = ax2,
+                                Y2 = ay2,
+                                Arco = ehArco
+                            });
+                        }
+
+                        bool selAresta = arestaDestacada.HasValue && arestaDestacada.Value == i;
+                        if (selAresta)
+                        {
+                            canvas.Children.Add(new Line
+                            {
+                                X1 = ax1, Y1 = ay1, X2 = ax2, Y2 = ay2,
+                                Stroke = BrArestaDestaque,
+                                StrokeThickness = 4.6,
+                                StrokeStartLineCap = PenLineCap.Round,
+                                StrokeEndLineCap = PenLineCap.Round,
+                                IsHitTestVisible = false
+                            });
+                        }
+
+                        double mx = (ax1 + ax2) * 0.5;
+                        double my = (ay1 + ay2) * 0.5;
+                        string rotA = "A" + (i + 1);
+                        if (selAresta)
+                        {
+                            AddRect(canvas, mx - 12, my - 9, 24, 16, BrArestaDestaque, BrVerticeFill, 1.0, 4);
+                            AddText(canvas, rotA, mx - 7, my - 7.5, 9.0, FontWeights.Bold, BrFundo);
+                        }
+                        else
+                        {
+                            AddRect(canvas, mx - 10, my - 7, 20, 13, BrPainelBg, BrBorda, 0.8, 3);
+                            AddText(canvas, rotA, mx - 6, my - 6, 7.8, FontWeights.SemiBold, BrTextoSuave);
+                        }
+                    }
+
+                    int? vSel1 = arestaDestacada.HasValue ? (int?)(arestaDestacada.Value % nVerts) : null;
+                    int? vSel2 = arestaDestacada.HasValue ? (int?)((arestaDestacada.Value + 1) % nVerts) : null;
+
+                    for (int i = 0; i < nVerts; i++)
+                    {
+                        var v = verts[i];
+                        double vx = mapX(v.Origem.X);
+                        double vy = mapY(v.Origem.Y);
+                        if (hitsVerticesSaida != null)
+                        {
+                            hitsVerticesSaida.Add(new VerticeHit2D { Indice = i, Cx = vx, Cy = vy });
+                        }
+
+                        bool ehV1 = vSel1.HasValue && vSel1.Value == i;
+                        bool ehV2 = vSel2.HasValue && vSel2.Value == i;
+                        bool destV = ehV1 || ehV2;
+                        double diam = destV ? 11.0 : 8.0;
+                        var elV = new Ellipse
+                        {
+                            Width = diam,
+                            Height = diam,
+                            Fill = ehV1 ? BrVerticeDestaqueFill : (ehV2 ? BrSolda : BrVerticeFill),
+                            Stroke = destV ? BrVerticeFill : BrVerticeStroke,
+                            StrokeThickness = destV ? 2.0 : 1.5,
+                            IsHitTestVisible = false
+                        };
+                        Canvas.SetLeft(elV, vx - diam * 0.5);
+                        Canvas.SetTop(elV, vy - diam * 0.5);
+                        canvas.Children.Add(elV);
+
+                        AddText(canvas, "V" + (i + 1), vx + 6, vy - 11, destV ? 9.2 : 8.0,
+                            destV ? FontWeights.Bold : FontWeights.SemiBold,
+                            ehV1 ? BrArestaDestaque : (ehV2 ? BrSolda : BrVerticeStroke));
+                    }
+                }
+            }
+
+            if (linhaXDestacada.HasValue && face.FaceNum == FaceNum.LIV1)
+            {
+                double lx = mapX(linhaXDestacada.Value);
+                canvas.Children.Add(new Line
+                {
+                    X1 = lx, Y1 = dy - 10, X2 = lx, Y2 = dy + dh + 10,
+                    Stroke = BrLinhaX,
+                    StrokeThickness = 1.8,
+                    StrokeDashArray = new DoubleCollection { 5, 3 },
+                    IsHitTestVisible = false
+                });
+                string tagX0 = string.Format(CultureInfo.InvariantCulture, "X0 = {0:0}", linhaXDestacada.Value);
+                AddRect(canvas, lx - 30, dy - 22, 60, 15, BrPainelBg, BrLinhaX, 1.0, 3);
+                AddText(canvas, tagX0, lx - 25, dy - 20, 8.2, FontWeights.Bold, BrLinhaX);
+            }
+
             if (face.Furacoes != null && face.Furacoes.Count > 0)
             {
                 var gruposX = new List<double>();
-                foreach (var fr in face.Furacoes)
+                for (int idxFuro = 0; idxFuro < face.Furacoes.Count; idxFuro++)
                 {
+                    var fr = face.Furacoes[idxFuro];
                     double fx = mapX(fr.Origem.X);
                     double fyVal = fr.Origem.Y;
                     if (maxY <= 0.5 && minY < -0.5 && fyVal > 0.5) fyVal = -fyVal;
                     else if (minY >= -0.5 && maxY > 0.5 && fyVal < -0.5) fyVal = -fyVal;
                     double fy = mapY(fyVal);
                     double rPx = Math.Max(3.2, Math.Min(9.0, (fr.Diametro * 0.5) * Math.Min(sx, sy)));
+
+                    if (hitsSaida != null)
+                    {
+                        hitsSaida.Add(new FuroHit2D { Face = face.FaceNum, Indice = idxFuro, Cx = fx, Cy = fy, RaioPx = rPx });
+                    }
+
+                    bool destacado = faceDestacada.HasValue && faceDestacada.Value == face.FaceNum
+                        && indicesDestacados != null && indicesDestacados.Contains(idxFuro);
+
+                    var corFill = destacado ? BrFuroDestaqueFill : BrFuroFill;
+                    var corStroke = destacado ? BrFuroDestaqueStroke : BrFuro;
+                    double espStroke = destacado ? 2.4 : 1.4;
+
+                    if (destacado)
+                    {
+                        double rHalo = rPx + 5.0;
+                        var halo = new Ellipse
+                        {
+                            Width = rHalo * 2, Height = rHalo * 2,
+                            Fill = BrFuroDestaqueFill,
+                            Stroke = BrFuroDestaqueStroke,
+                            StrokeThickness = 1.6,
+                            StrokeDashArray = new DoubleCollection { 3, 2 }
+                        };
+                        Canvas.SetLeft(halo, fx - rHalo);
+                        Canvas.SetTop(halo, fy - rHalo);
+                        canvas.Children.Add(halo);
+                    }
 
                     if (fr.Oblongo > 0.5)
                     {
@@ -336,7 +555,7 @@ namespace DLM.helix
                         var rect = new Rectangle
                         {
                             Width = wObl, Height = hObl, RadiusX = rPx, RadiusY = rPx,
-                            Fill = BrFuroFill, Stroke = BrFuro, StrokeThickness = 1.4,
+                            Fill = corFill, Stroke = corStroke, StrokeThickness = espStroke,
                             RenderTransformOrigin = new Point(0.5, 0.5),
                             RenderTransform = new RotateTransform(ehVistaSuperior ? fr.Angulo : -fr.Angulo)
                         };
@@ -346,14 +565,14 @@ namespace DLM.helix
                     }
                     else
                     {
-                        var el = new Ellipse { Width = rPx * 2, Height = rPx * 2, Fill = BrFuroFill, Stroke = BrFuro, StrokeThickness = 1.4 };
+                        var el = new Ellipse { Width = rPx * 2, Height = rPx * 2, Fill = corFill, Stroke = corStroke, StrokeThickness = espStroke };
                         Canvas.SetLeft(el, fx - rPx);
                         Canvas.SetTop(el, fy - rPx);
                         canvas.Children.Add(el);
                     }
 
-                    AddLine(canvas, fx - rPx - 2, fy, fx + rPx + 2, fy, BrFuro, 0.7);
-                    AddLine(canvas, fx, fy - rPx - 2, fx, fy + rPx + 2, BrFuro, 0.7);
+                    AddLine(canvas, fx - rPx - (destacado ? 6 : 2), fy, fx + rPx + (destacado ? 6 : 2), fy, corStroke, destacado ? 1.3 : 0.7);
+                    AddLine(canvas, fx, fy - rPx - (destacado ? 6 : 2), fx, fy + rPx + (destacado ? 6 : 2), corStroke, destacado ? 1.3 : 0.7);
 
                     if (!gruposX.Any(gx => Math.Abs(gx - fr.Origem.X) < 1.0))
                         gruposX.Add(fr.Origem.X);
@@ -375,13 +594,13 @@ namespace DLM.helix
             AddLine(canvas, dx, cotaBotY, dx + dw, cotaBotY, BrCotaLinha, 0.8);
             AddLine(canvas, dx, cotaBotY - 3, dx, cotaBotY + 3, BrCotaLinha, 0.8);
             AddLine(canvas, dx + dw, cotaBotY - 3, dx + dw, cotaBotY + 3, BrCotaLinha, 0.8);
-            AddText(canvas, comp.ToString("0.#", CultureInfo.InvariantCulture), dx + dw * 0.5 - 14, cotaBotY - 11, 8.5, FontWeights.SemiBold, BrCotaTexto);
+            AddText(canvas, comp.ToString("0", CultureInfo.InvariantCulture), dx + dw * 0.5 - 14, cotaBotY - 11, 8.5, FontWeights.SemiBold, BrCotaTexto);
 
             double cotaDirX = dx + dw + 10;
             AddLine(canvas, cotaDirX, dy, cotaDirX, dy + dh, BrCotaLinha, 0.8);
             AddLine(canvas, cotaDirX - 3, dy, cotaDirX + 3, dy, BrCotaLinha, 0.8);
             AddLine(canvas, cotaDirX - 3, dy + dh, cotaDirX + 3, dy + dh, BrCotaLinha, 0.8);
-            AddText(canvas, larg.ToString("0.#", CultureInfo.InvariantCulture), cotaDirX + 4, dy + dh * 0.5 - 6, 8.5, FontWeights.SemiBold, BrCotaTexto);
+            AddText(canvas, larg.ToString("0", CultureInfo.InvariantCulture), cotaDirX + 4, dy + dh * 0.5 - 6, 8.5, FontWeights.SemiBold, BrCotaTexto);
 
             if (ehVistaSuperior)
                 DesenharUCSIcon2D(canvas, dx, dy + dh, 20, true);
@@ -439,6 +658,21 @@ namespace DLM.helix
             DesenharSecaoTransversal(canvas, cam, 4, 15, w - 8, h - 18);
         }
 
+        private static bool EhDobradoParaPlanificada(ReadCAM cam)
+        {
+            if (cam == null || cam.Formato == null || cam.Formato.Perfil == null) return false;
+            if (cam.Formato.LIV1 != null && cam.Formato.LIV1.Dobras != null && cam.Formato.LIV1.Dobras.Count > 0)
+                return true;
+            var p = cam.Formato.Perfil;
+            return p.Familia == CAM_FAMILIA.Dobrado ||
+                   p.Tipo == CAM_PERFIL_TIPO.U_Dobrado ||
+                   
+                   p.Tipo == CAM_PERFIL_TIPO.Z_Purlin ||
+                   p.Tipo == CAM_PERFIL_TIPO.Z_Dobrado ||
+                   p.Tipo == CAM_PERFIL_TIPO.Cartola ||
+                   p.Tipo == CAM_PERFIL_TIPO.L_Dobrado;
+        }
+
         private static void DesenharPainelDireito(
             Canvas canvas,
             ReadCAM cam,
@@ -446,29 +680,248 @@ namespace DLM.helix
             double y,
             double w,
             double h,
-            List<Tuple<string, Solda>> soldasTodas, bool ehVistaSuperior = false)
+            List<Tuple<string, Solda>> soldasTodas)
         {
-            // Card flutuante compacto no canto superior direito (sem roubar largura das vistas)
-            var bgCard = Freeze(new SolidColorBrush(Color.FromArgb(230, 15, 23, 42)));
-            AddRect(canvas, x, y, w, h, bgCard, BrBorda, 1, 5);
-            AddText(canvas, "CORTE", x + 6, y + 3, 8.0, FontWeights.Bold, BrTextoSuave);
-            DesenharSecaoTransversal(canvas, cam, x + 4, y + 15, w - 8, h - 18);
+            var bgCol = Freeze(new SolidColorBrush(Color.FromRgb(15, 23, 42)));
+            var bgCard = Freeze(new SolidColorBrush(Color.FromRgb(22, 30, 46)));
+            AddRect(canvas, x, y, w, h, bgCol, BrBorda, 1, 4);
 
-            if (soldasTodas != null && soldasTodas.Count > 0)
+            // Espaço no topo para o botão toggle "Detalhes" não sobrepor os cards
+            double curY = y + 30;
+            double pad = 5;
+            double cardW = Math.Max(80, w - pad * 2);
+            double disponivelH = Math.Max(80, (y + h - pad) - curY);
+
+            bool temChanfros = soldasTodas != null && soldasTodas.Count > 0;
+            bool temPlanificada = EhDobradoParaPlanificada(cam);
+
+            int qtdCards = 1 + (temChanfros ? 1 : 0) + (temPlanificada ? 1 : 0);
+            double gap = 5;
+            double alturaUtil = Math.Max(60, disponivelH - gap * (qtdCards - 1));
+
+            double hCorte = qtdCards == 1 ? Math.Min(140, alturaUtil) : Math.Max(92, Math.Min(126, alturaUtil * 0.34));
+            double hPlan = temPlanificada ? Math.Max(90, Math.Min(132, (alturaUtil - hCorte) * (temChanfros ? 0.45 : 1.0))) : 0;
+            double hChanfros = temChanfros ? Math.Max(78, alturaUtil - hCorte - hPlan) : 0;
+
+            // 1) CARD CORTE / SEÇÃO TRANSVERSAL
+            AddRect(canvas, x + pad, curY, cardW, hCorte, bgCard, BrBorda, 1, 4);
+            AddText(canvas, "CORTE", x + pad + 6, curY + 3, 8.0, FontWeights.Bold, BrTextoSuave);
+            DesenharSecaoTransversal(canvas, cam, x + pad + 4, curY + 15, cardW - 8, hCorte - 18);
+            curY += hCorte + gap;
+
+            // 2) CARD CHANFROS (desenho esquemático dos chanfros inseridos)
+            if (temChanfros)
             {
-                int maxExibir = Math.Min(soldasTodas.Count, 3);
-                double sy = y + h + 5;
-                double sh = 18 + maxExibir * 14;
-                AddRect(canvas, x, sy, w, sh, bgCard, BrBorda, 1, 5);
-                AddText(canvas, "SOLDAS", x + 6, sy + 2, 7.8, FontWeights.Bold, BrSolda);
-                for (int i = 0; i < maxExibir; i++)
+                AddRect(canvas, x + pad, curY, cardW, hChanfros, bgCard, BrBorda, 1, 4);
+                AddText(canvas, string.Format("CHANFROS ({0})", soldasTodas.Count), x + pad + 6, curY + 3, 8.0, FontWeights.Bold, BrSolda);
+
+                double areaY = curY + 16;
+                double areaH = Math.Max(40, hChanfros - 20);
+                int maxItens = Math.Max(1, Math.Min(soldasTodas.Count, (int)Math.Floor(areaH / 46.0)));
+                double itemH = Math.Min(64, (areaH - (maxItens > 1 ? (maxItens - 1) * 3 : 0) - (soldasTodas.Count > maxItens ? 13 : 0)) / maxItens);
+
+                double espChapa = cam.Espessura > 0 ? cam.Espessura : (cam.Formato.Perfil.Esp > 0 ? cam.Formato.Perfil.Esp : 12.0);
+                for (int i = 0; i < maxItens; i++)
                 {
                     var item = soldasTodas[i];
-                    var s = item.Item2;
-                    AddText(canvas, string.Format(CultureInfo.InvariantCulture, "{0}: {1} T={2:0.#}", item.Item1, s.Tipo, s.T),
-                        x + 6, sy + 15 + i * 13, 7.8, FontWeights.Normal, BrCotaTexto);
+                    DesenharMiniChanfro(canvas, item.Item1, item.Item2, espChapa, x + pad + 4, areaY, cardW - 8, itemH);
+                    areaY += itemH + 3;
+                }
+                if (soldasTodas.Count > maxItens)
+                {
+                    AddText(canvas, string.Format("+{0} chanfro(s)...", soldasTodas.Count - maxItens),
+                        x + pad + 6, areaY, 7.6, FontWeights.SemiBold, BrTextoSuave);
+                }
+                curY += hChanfros + gap;
+            }
+
+            // 3) CARD PLANIFICADA (quando for dobrado)
+            if (temPlanificada)
+            {
+                AddRect(canvas, x + pad, curY, cardW, hPlan, bgCard, BrBorda, 1, 4);
+                AddText(canvas, "PLANIFICADA", x + pad + 6, curY + 3, 8.0, FontWeights.Bold, BrDobra);
+                DesenharPlanificada(canvas, cam, x + pad + 4, curY + 16, cardW - 8, hPlan - 19);
+            }
+        }
+
+        private static void DesenharMiniChanfro(Canvas canvas, string letra, Solda s, double espChapa, double x, double y, double w, double h)
+        {
+            if (s == null) return;
+            AddRect(canvas, x, y, w, h, BrFundo, BrBorda, 0.8, 3);
+
+            // Badge letra (A, B...) igual ao do desenho 2D
+            var circ = new Ellipse { Width = 13, Height = 13, Fill = BrPainelBg, Stroke = BrSolda, StrokeThickness = 1.1 };
+            Canvas.SetLeft(circ, x + 4);
+            Canvas.SetTop(circ, y + 3);
+            canvas.Children.Add(circ);
+            AddText(canvas, letra, x + 7.5, y + 3.5, 7.8, FontWeights.Bold, BrSolda);
+            AddText(canvas, string.Format(CultureInfo.InvariantCulture, "{0}  A={1:0}°", s.Tipo, s.Angulo),
+                x + 20, y + 3, 7.8, FontWeights.Bold, BrTextoClaro);
+
+            double esp = Math.Max(espChapa, 0.5);
+            double drawTop = y + 19;
+            double drawBot = y + h - 6;
+            double bh = Math.Max(14, drawBot - drawTop);
+            double k = bh / esp;
+            double x0 = x + 6;
+            double xe = x + w * 0.56;
+
+            double ang = s.Angulo > 0 ? s.Angulo : 30.0;
+            double tan = Math.Tan(Math.Max(1.0, Math.Min(80.0, ang)) * Math.PI / 180.0);
+            double nariz = Math.Max(0, Math.Min(esp, s.T1)) * k;
+            double profTotal = Math.Max(0, Math.Min(esp, s.T > 0 ? s.T : esp)) * k - nariz;
+            if (profTotal < 0) profTotal = 0;
+
+            double cima = 0, baixo = 0;
+            switch (s.Tipo)
+            {
+                case TAB_CAM_TIPO_SOLDA.W001:
+                case TAB_CAM_TIPO_SOLDA.W002:
+                    cima = profTotal;
+                    break;
+                case TAB_CAM_TIPO_SOLDA.W015:
+                case TAB_CAM_TIPO_SOLDA.W016:
+                    baixo = profTotal;
+                    break;
+                case TAB_CAM_TIPO_SOLDA.W005:
+                case TAB_CAM_TIPO_SOLDA.W006:
+                    cima = profTotal * 0.5;
+                    baixo = profTotal * 0.5;
+                    break;
+                case TAB_CAM_TIPO_SOLDA.W007:
+                case TAB_CAM_TIPO_SOLDA.W008:
+                    if (s.T2 > 0 && s.T2 < esp) { baixo = Math.Min(profTotal, s.T2 * k); cima = Math.Max(0, profTotal - baixo); }
+                    else { cima = profTotal / 3.0; baixo = profTotal * 2.0 / 3.0; }
+                    break;
+                case TAB_CAM_TIPO_SOLDA.W026:
+                case TAB_CAM_TIPO_SOLDA.W027:
+                    if (s.T2 > 0 && s.T2 < esp) { cima = Math.Min(profTotal, s.T2 * k); baixo = Math.Max(0, profTotal - cima); }
+                    else { cima = profTotal * 2.0 / 3.0; baixo = profTotal / 3.0; }
+                    break;
+                default:
+                    cima = profTotal;
+                    break;
+            }
+
+            double dxCima = Math.Min(xe - x0 - 6, cima * tan);
+            double dxBaixo = Math.Min(xe - x0 - 6, baixo * tan);
+
+            var pg = new Polygon
+            {
+                Points = new PointCollection
+                {
+                    new Point(x0, drawTop),
+                    new Point(xe - dxCima, drawTop),
+                    new Point(xe, drawTop + cima),
+                    new Point(xe, drawBot - baixo),
+                    new Point(xe - dxBaixo, drawBot),
+                    new Point(x0, drawBot)
+                },
+                Fill = BrPecaFill,
+                Stroke = BrPecaStroke,
+                StrokeThickness = 1.3,
+                StrokeLineJoin = PenLineJoin.Round
+            };
+            canvas.Children.Add(pg);
+
+            if (cima > 0.5)
+                AddLine(canvas, xe - dxCima, drawTop, xe, drawTop + cima, BrArestaDestaque, 2.0);
+            if (baixo > 0.5)
+                AddLine(canvas, xe, drawBot - baixo, xe - dxBaixo, drawBot, BrArestaDestaque, 2.0);
+
+            canvas.Children.Add(new Line
+            {
+                X1 = xe, Y1 = drawTop - 3, X2 = xe, Y2 = drawBot + 3,
+                Stroke = BrTextoSuave, StrokeThickness = 0.7,
+                StrokeDashArray = new DoubleCollection { 2, 2 }
+            });
+
+            // Cotas à direita do chanfro
+            double tx = xe + 6;
+            double ty = drawTop - 1;
+            AddText(canvas, string.Format(CultureInfo.InvariantCulture, "T={0:0}", s.T > 0 ? s.T : esp), tx, ty, 7.5, FontWeights.SemiBold, BrSolda);
+            if (s.T1 > 0)
+            {
+                ty += 10;
+                AddText(canvas, string.Format(CultureInfo.InvariantCulture, "T1={0:0}", s.T1), tx, ty, 7.3, FontWeights.Normal, BrCotaTexto);
+            }
+            if (s.T2 > 0)
+            {
+                ty += 10;
+                AddText(canvas, string.Format(CultureInfo.InvariantCulture, "T2={0:0}", s.T2), tx, ty, 7.3, FontWeights.Normal, BrCotaTexto);
+            }
+        }
+
+        private static void DesenharPlanificada(Canvas canvas, ReadCAM cam, double x, double y, double w, double h)
+        {
+            var p = cam.Formato.Perfil;
+            double comp = cam.Comprimento > 0 ? cam.Comprimento : (cam.Formato.LIV1 != null ? cam.Formato.LIV1.Comprimento : 1000);
+            double esp = cam.Espessura > 0 ? cam.Espessura : (p.Esp > 0 ? p.Esp : 2.0);
+
+            var posDobras = new List<double>();
+            double desenv = 0;
+
+            if (cam.Formato.LIV1 != null && cam.Formato.LIV1.Dobras != null && cam.Formato.LIV1.Dobras.Count > 0)
+            {
+                desenv = cam.Formato.LIV1.Largura > 0 ? cam.Formato.LIV1.Largura : Math.Max(p.Altura, 100);
+                foreach (var d in cam.Formato.LIV1.Dobras)
+                {
+                    double py = Math.Abs(d.Linha.P1.Y);
+                    if (py > 0.5 && py < desenv - 0.5) posDobras.Add(py);
+                }
+                posDobras.Sort();
+            }
+            else
+            {
+                double H = Math.Max(p.Altura > 0 ? p.Altura : cam.Largura, 20.0);
+                double bMs = p.Largura_MS > 0 ? p.Largura_MS : (p.Largura > 0 ? p.Largura : H * 0.4);
+                double bMi = p.Largura_MI > 0 ? p.Largura_MI : bMs;
+                double aba = p.Aba > 0 ? p.Aba : 15.0;
+                var segs = new List<double>();
+
+                if ( p.Tipo == CAM_PERFIL_TIPO.Z_Purlin)
+                    segs.AddRange(new[] { aba, bMs, H, bMi, aba });
+                else if (p.Tipo == CAM_PERFIL_TIPO.Cartola)
+                    segs.AddRange(new[] { aba, H, bMs, H, aba });
+                else if (p.Tipo == CAM_PERFIL_TIPO.L_Dobrado)
+                    segs.AddRange(new[] { bMs, H });
+                else
+                    segs.AddRange(new[] { bMs, H, bMi });
+
+                double acum = 0;
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    acum += segs[i];
+                    if (i < segs.Count - 1) posDobras.Add(acum);
+                }
+                desenv = acum;
+            }
+
+            double rodapeH = 16;
+            double drawW = Math.Max(40, w - 12);
+            double drawH = Math.Max(26, h - rodapeH - 8);
+            double rx = x + 6;
+            double ry = y + 3;
+
+            AddRect(canvas, rx, ry, drawW, drawH, BrPecaFill, BrPecaStroke, 1.4, 0);
+
+            if (desenv > 0.5 && posDobras.Count > 0)
+            {
+                foreach (double pos in posDobras)
+                {
+                    double ly = ry + (pos / desenv) * drawH;
+                    canvas.Children.Add(new Line
+                    {
+                        X1 = rx + 1, Y1 = ly, X2 = rx + drawW - 1, Y2 = ly,
+                        Stroke = BrDobra,
+                        StrokeThickness = 1.2,
+                        StrokeDashArray = new DoubleCollection { 4, 2 }
+                    });
                 }
             }
+
+            string resumo = string.Format(CultureInfo.InvariantCulture, "Desenv: {0:0} x {1:0} (#{2:0.##})", desenv, comp, esp);
+            AddText(canvas, resumo, x + 4, y + h - 14, 7.8, FontWeights.SemiBold, BrCotaTexto);
         }
 
         private static void DesenharSecaoTransversal(Canvas canvas, ReadCAM cam, double x, double y, double w, double h)
@@ -617,12 +1070,12 @@ namespace DLM.helix
             else if (p.Tipo == CAM_PERFIL_TIPO.Z_Purlin || p.Tipo == CAM_PERFIL_TIPO.Z_Dobrado || p.Tipo == CAM_PERFIL_TIPO.Z_Laminado)
             {
                 var pts = new List<Point>();
-                if (p.Tipo == CAM_PERFIL_TIPO.Z_Purlin) pts.Add(new Point(-bMs, aba));
+                if (p.Tipo == CAM_PERFIL_TIPO.Z_Purlin || (p.Tipo == CAM_PERFIL_TIPO.U_Dobrado && p.Aba > 0)) pts.Add(new Point(-bMs, aba));
                 pts.Add(new Point(-bMs, 0));
                 pts.Add(new Point(0, 0));
                 pts.Add(new Point(0, H));
                 pts.Add(new Point(bMi, H));
-                if (p.Tipo == CAM_PERFIL_TIPO.Z_Purlin) pts.Add(new Point(bMi, H - aba));
+                if (p.Tipo == CAM_PERFIL_TIPO.Z_Purlin || (p.Tipo == CAM_PERFIL_TIPO.U_Dobrado && p.Aba > 0)) pts.Add(new Point(bMi, H - aba));
                 DesenharPolilinhaSecao(canvas, pts, drawX, drawY, drawW, drawH, Math.Max(2.5, Math.Min(4.0, tw * 0.9)));
             }
             else if (p.Tipo == CAM_PERFIL_TIPO.T_Soldado)
@@ -660,11 +1113,11 @@ namespace DLM.helix
             // Resumo compacto de dimensoes no rodape do card
             string dimTxt;
             if (p.Tipo == CAM_PERFIL_TIPO.Tubo_Redondo || p.Tipo == CAM_PERFIL_TIPO.Barra_Redonda)
-                dimTxt = string.Format(CultureInfo.InvariantCulture, "Ø{0:0.#} x {1:0.##}", H, tw);
+                dimTxt = string.Format(CultureInfo.InvariantCulture, "Ø{0:0} x {1:0.##}", H, tw);
             else if (p.Tipo == CAM_PERFIL_TIPO.Chapa || p.Tipo == CAM_PERFIL_TIPO.Chapa_Xadrez || p.Tipo == CAM_PERFIL_TIPO.Barra_Chata)
-                dimTxt = string.Format(CultureInfo.InvariantCulture, "{0:0.#} x {1:0.##}", H, tw);
+                dimTxt = string.Format(CultureInfo.InvariantCulture, "{0:0} x {1:0.##}", H, tw);
             else
-                dimTxt = string.Format(CultureInfo.InvariantCulture, "{0:0.#}x{1:0.#}x{2:0.##}", H, bMs, tw);
+                dimTxt = string.Format(CultureInfo.InvariantCulture, "{0:0}x{1:0}x{2:0.##}", H, bMs, tw);
 
             AddText(canvas, dimTxt, x + 4, y + h - 14, 8.2, FontWeights.SemiBold, BrCotaTexto);
         }

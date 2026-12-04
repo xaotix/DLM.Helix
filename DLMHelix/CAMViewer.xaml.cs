@@ -45,7 +45,7 @@ namespace DLM.helix
                         if (this.grid_vista_2d != null && this.grid_vista_2d.Visibility == Visibility.Visible &&
                             ReferenceEquals(this.MVC?.CAM, camAtual) && canvas_cam_2d != null)
                         {
-                            CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
+                            RedesenharCam2DAtual();
                 
                         }
                     }));
@@ -65,7 +65,7 @@ namespace DLM.helix
             _suporta2DAtual = suporta2D;
             if (this.grid_vista_3d == null || this.grid_vista_2d == null) return;
 
-            bool mostrar2D = (suporta3D && suporta2D) ? _preferirAba2D : suporta2D;
+            bool mostrar2D = _somente2D ? suporta2D : ((suporta3D && suporta2D) ? _preferirAba2D : suporta2D);
             if (this.grid_vista_info != null) this.grid_vista_info.Visibility = Visibility.Collapsed;
             this.grid_vista_3d.Visibility = !mostrar2D && suporta3D ? Visibility.Visible : Visibility.Collapsed;
             this.grid_vista_2d.Visibility = mostrar2D && suporta2D ? Visibility.Visible : Visibility.Collapsed;
@@ -74,6 +74,227 @@ namespace DLM.helix
 
         private bool _suporta3DAtual = true;
         private bool _suporta2DAtual = true;
+        private bool _somente2D = false;
+        private static bool _mostrarColunaDetalhes2D = false;
+
+        private class NotaCam2DItem
+        {
+            public int Indice { get; set; }
+            public string Texto { get; set; }
+            public Brush Fundo { get; set; }
+        }
+
+        public bool ModoInteracaoFuros { get; set; } = false;
+        public event Action<FaceNum, int, bool> FuroClicado;
+        private readonly List<CAMDesenho2DCanvas.FuroHit2D> _hitsFuros2D = new List<CAMDesenho2DCanvas.FuroHit2D>();
+        private FaceNum? _faceDestacada2D = null;
+        private HashSet<int> _indicesFurosDestacados2D = null;
+
+        public bool ModoInteracaoArestas { get; set; } = false;
+        public event Action<int> ArestaClicada;
+        private readonly List<CAMDesenho2DCanvas.ArestaHit2D> _hitsArestas2D = new List<CAMDesenho2DCanvas.ArestaHit2D>();
+        private readonly List<CAMDesenho2DCanvas.VerticeHit2D> _hitsVertices2D = new List<CAMDesenho2DCanvas.VerticeHit2D>();
+        private bool _mostrarArestasVertices2D = false;
+        private int? _arestaDestacada2D = null;
+
+        public bool ModoInteracaoPontoX { get; set; } = false;
+        public event Action<double> PontoXClicado;
+        private readonly List<CAMDesenho2DCanvas.FaceArea2D> _areasFaces2D = new List<CAMDesenho2DCanvas.FaceArea2D>();
+        private double? _linhaXDestacada2D = null;
+
+        public bool ModoInteracaoNotas { get; set; } = false;
+        public event Action<int> NotaClicada;
+        private int? _notaDestacada2D = null;
+
+        public void DefinirSomente2D(bool somente2D)
+        {
+            _somente2D = somente2D;
+            if (somente2D)
+            {
+                Set2D();
+            }
+            AtualizarBotoesModo();
+        }
+
+        public void DestacarFuros2D(FaceNum? face, IEnumerable<int> indices)
+        {
+            _faceDestacada2D = face;
+            _indicesFurosDestacados2D = indices != null ? new HashSet<int>(indices) : null;
+            RedesenharCam2DAtual();
+        }
+
+        public void DestacarAresta2D(int? indiceAresta, bool mostrarArestasVertices)
+        {
+            _arestaDestacada2D = indiceAresta;
+            _mostrarArestasVertices2D = mostrarArestasVertices;
+            RedesenharCam2DAtual();
+        }
+
+        public void DestacarLinhaX2D(double? xMm)
+        {
+            _linhaXDestacada2D = xMm;
+            RedesenharCam2DAtual();
+        }
+
+        public void DestacarNota2D(int? indiceNota)
+        {
+            _notaDestacada2D = indiceNota;
+            AtualizarNotasCam2D(this.MVC?.CAM);
+        }
+
+        private void RedesenharCam2DAtual()
+        {
+            var camAtual = this.MVC?.CAM;
+            if (camAtual != null && canvas_cam_2d != null)
+            {
+                CAMDesenho2DCanvas.Desenhar(
+                    canvas_cam_2d, camAtual, _mostrarColunaDetalhes2D,
+                    _faceDestacada2D, _indicesFurosDestacados2D, _hitsFuros2D,
+                    _mostrarArestasVertices2D, _arestaDestacada2D, _hitsArestas2D, _hitsVertices2D,
+                    _linhaXDestacada2D, _areasFaces2D);
+                AtualizarNotasCam2D(camAtual);
+            }
+        }
+
+        private void AtualizarNotasCam2D(ReadCAM cam)
+        {
+            if (bd_notas_cam_2d == null || lst_notas_cam_2d == null) return;
+            var notas = new List<NotaCam2DItem>();
+            if (cam != null && cam.Notas != null)
+            {
+                for (int i = 0; i < cam.Notas.Count; i++)
+                {
+                    var n = cam.Notas[i];
+                    string msg = (n != null ? n.Mensagem : null)?.Trim();
+                    if (!string.IsNullOrEmpty(msg))
+                    {
+                        bool dest = _notaDestacada2D.HasValue && _notaDestacada2D.Value == i;
+                        notas.Add(new NotaCam2DItem
+                        {
+                            Indice = i,
+                            Texto = "• " + msg,
+                            Fundo = dest ? new SolidColorBrush(Color.FromRgb(253, 224, 71)) : Brushes.Transparent
+                        });
+                    }
+                }
+            }
+            lst_notas_cam_2d.ItemsSource = notas;
+            bd_notas_cam_2d.Visibility = notas.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void nota_cam_2d_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (!ModoInteracaoNotas) return;
+            var fe = sender as FrameworkElement;
+            var item = fe != null ? fe.DataContext as NotaCam2DItem : null;
+            if (item == null) return;
+            NotaClicada?.Invoke(item.Indice);
+            e.Handled = true;
+        }
+
+        private static double DistanciaPontoSegmento(Point p, double x1, double y1, double x2, double y2)
+        {
+            double dx = x2 - x1;
+            double dy = y2 - y1;
+            double len2 = dx * dx + dy * dy;
+            if (len2 < 1e-6) return Math.Sqrt((p.X - x1) * (p.X - x1) + (p.Y - y1) * (p.Y - y1));
+            double t = ((p.X - x1) * dx + (p.Y - y1) * dy) / len2;
+            if (t < 0) t = 0;
+            else if (t > 1) t = 1;
+            double px = x1 + t * dx;
+            double py = y1 + t * dy;
+            return Math.Sqrt((p.X - px) * (p.X - px) + (p.Y - py) * (p.Y - py));
+        }
+
+        private void canvas_cam_2d_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (canvas_cam_2d == null) return;
+            Point pt = e.GetPosition(canvas_cam_2d);
+
+            if (ModoInteracaoFuros && _hitsFuros2D.Count > 0)
+            {
+                CAMDesenho2DCanvas.FuroHit2D melhor = null;
+                double melhorDist = double.MaxValue;
+                foreach (var h in _hitsFuros2D)
+                {
+                    double dx = pt.X - h.Cx;
+                    double dy = pt.Y - h.Cy;
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    double tol = Math.Max(h.RaioPx + 9.0, 14.0);
+                    if (d <= tol && d < melhorDist)
+                    {
+                        melhorDist = d;
+                        melhor = h;
+                    }
+                }
+                if (melhor != null)
+                {
+                    bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+                    FuroClicado?.Invoke(melhor.Face, melhor.Indice, ctrl);
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            if (ModoInteracaoArestas && (_hitsVertices2D.Count > 0 || _hitsArestas2D.Count > 0))
+            {
+                // 1) Clique direto em vértice (V1, V2, ...) seleciona a aresta correspondente
+                CAMDesenho2DCanvas.VerticeHit2D melhorV = null;
+                double melhorDistV = double.MaxValue;
+                foreach (var v in _hitsVertices2D)
+                {
+                    double dx = pt.X - v.Cx;
+                    double dy = pt.Y - v.Cy;
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    if (d <= 16.0 && d < melhorDistV)
+                    {
+                        melhorDistV = d;
+                        melhorV = v;
+                    }
+                }
+                if (melhorV != null)
+                {
+                    ArestaClicada?.Invoke(melhorV.Indice);
+                    e.Handled = true;
+                    return;
+                }
+
+                // 2) Clique em cima da aresta (A1, A2, ...)
+                CAMDesenho2DCanvas.ArestaHit2D melhorA = null;
+                double melhorDistA = double.MaxValue;
+                foreach (var a in _hitsArestas2D)
+                {
+                    double d = DistanciaPontoSegmento(pt, a.X1, a.Y1, a.X2, a.Y2);
+                    if (d <= 14.0 && d < melhorDistA)
+                    {
+                        melhorDistA = d;
+                        melhorA = a;
+                    }
+                }
+                if (melhorA != null)
+                {
+                    ArestaClicada?.Invoke(melhorA.Indice);
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            if (ModoInteracaoPontoX && _areasFaces2D.Count > 0)
+            {
+                var area = _areasFaces2D.FirstOrDefault(a => a.Face == FaceNum.LIV1) ?? _areasFaces2D[0];
+                if (area != null && area.Sx > 1e-6 &&
+                    pt.X >= area.Dx - 20 && pt.X <= area.Dx + area.Dw + 20 &&
+                    pt.Y >= area.Dy - 25 && pt.Y <= area.Dy + area.Dh + 25)
+                {
+                    double xMm = (pt.X - area.Dx) / area.Sx;
+                    if (xMm < 0) xMm = 0;
+                    if (xMm > area.Comp) xMm = area.Comp;
+                    PontoXClicado?.Invoke(Math.Round(xMm, 1));
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
 
         private void AtualizarBotoesModo()
         {
@@ -83,7 +304,7 @@ namespace DLM.helix
 
             if (bt_modo_3d != null)
             {
-                bt_modo_3d.Visibility = _suporta3DAtual ? Visibility.Visible : Visibility.Collapsed;
+                bt_modo_3d.Visibility = (_suporta3DAtual && !_somente2D) ? Visibility.Visible : Visibility.Collapsed;
                 bt_modo_3d.IsChecked = em3D;
             }
             if (bt_modo_2d != null)
@@ -114,7 +335,7 @@ namespace DLM.helix
 
         private void bt_modo_3d_Click(object sender, RoutedEventArgs e)
         {
-            if (!_suporta3DAtual) return;
+            if (!_suporta3DAtual || _somente2D) return;
             if (this.grid_vista_info != null) this.grid_vista_info.Visibility = Visibility.Collapsed;
             SelecionarAba2D(false);
         }
@@ -1694,21 +1915,35 @@ AtualizarBotaoPlanificado();
 
         public void Abrir(ReadCAM arq, bool extend = true)
         {
-            LimparViewports();
-            AplicarAbaPreferida(true, true);
+            Abrir(arq, extend, false);
+        }
+
+        public void Abrir(ReadCAM arq, bool extend, bool ignorarCache)
+        {
+            if (!ignorarCache)
+            {
+                LimparViewports();
+                AplicarAbaPreferida(true, true);
+            }
 
             this.MVC.CAM = arq;
             ArquivoCarregado = (arq != null && !string.IsNullOrWhiteSpace(arq.Arquivo)) ? arq.Arquivo : null;
             _modeloIfcAtual = null;
             _docDwgAtual = null;
             _vistasTecno2DAtual = null;
-            _modoPlanificado = false;
-            _isInitializedZoom = false;
+            if (!ignorarCache)
+            {
+                _modoPlanificado = false;
+                _isInitializedZoom = false;
+            }
 
-            // O zoom extend ? feito dentro do Recarregar, depois que os objetos j? est?o nos viewports.
-            // Antes ele rodava com os viewports ainda vazios (o Recarregar ? ass?ncrono) e era refeito depois.
+            if (ignorarCache)
+            {
+                RedesenharCam2DAtual();
+            }
+
             _zoomPendente = extend;
-            Recarregar();
+            Recarregar(ignorarCache);
         }
 
         public void Abrir(Cam arq, bool extend = true)
@@ -1768,7 +2003,12 @@ AtualizarBotaoPlanificado();
 
         public Rect3D? Bounds { get; private set; }
 
-        public async void Recarregar()
+        public void Recarregar()
+        {
+            Recarregar(false);
+        }
+
+        public async void Recarregar(bool ignorarCache)
         {
             var camAtual = this.MVC.CAM;
             if (camAtual == null)
@@ -1798,7 +2038,7 @@ AtualizarBotaoPlanificado();
                     string textoIfc = null;
                     string arqCacheIfc = null;
                     string sufixoCache = planificado ? "PLAN_V4" : "3D_V4";
-                    if (!string.IsNullOrWhiteSpace(camAtual.Arquivo) &&
+                    if (!ignorarCache && !string.IsNullOrWhiteSpace(camAtual.Arquivo) &&
                         CachePreview.ExisteCacheValido(camAtual.Arquivo, ".ifc", out arqCacheIfc, sufixoCache))
                     {
                         try { textoIfc = File.ReadAllText(arqCacheIfc); } catch { textoIfc = null; }
@@ -1807,7 +2047,7 @@ AtualizarBotaoPlanificado();
                     {
                         token.ThrowIfCancellationRequested();
                         textoIfc = camAtual.GerarTextoIFC(planificado);
-                        if (!string.IsNullOrWhiteSpace(camAtual.Arquivo))
+                        if (!ignorarCache && !string.IsNullOrWhiteSpace(camAtual.Arquivo))
                         {
                             string destCache = CachePreview.ObterCaminhoCache(camAtual.Arquivo, ".ifc", sufixoCache);
                             CachePreview.SalvarTextoAtomico(destCache, textoIfc);
@@ -1839,13 +2079,13 @@ AtualizarBotaoPlanificado();
                 if (grid_dxf_2d_helix != null) grid_dxf_2d_helix.Visibility = Visibility.Collapsed;
                 if (grid_cam_2d_visual != null) grid_cam_2d_visual.Visibility = Visibility.Visible;
                 AtualizarBotoesModo();
-                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
+                RedesenharCam2DAtual();
                 if (this.grid_vista_2d != null && this.grid_vista_2d.Visibility == Visibility.Visible)
                 {
                     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                     {
                         if (ReferenceEquals(this.MVC?.CAM, camAtual) && canvas_cam_2d != null)
-                            CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
+                            RedesenharCam2DAtual();
                     }));
                 }
 
@@ -2074,10 +2314,11 @@ AtualizarBotaoPlanificado();
 
         private void bt_corte_2d_Click(object sender, RoutedEventArgs e)
         {
+            _mostrarColunaDetalhes2D = bt_corte_2d != null && bt_corte_2d.IsChecked == true;
             var camAtual = this.MVC?.CAM;
             if (camAtual != null && canvas_cam_2d != null)
             {
-                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, camAtual, bt_corte_2d?.IsChecked == true);
+                RedesenharCam2DAtual();
             }
         }
 
@@ -2579,7 +2820,7 @@ AtualizarBotaoPlanificado();
         {
             if (this.MVC.CAM != null && grid_cam_2d_visual != null && grid_cam_2d_visual.Visibility == Visibility.Visible)
             {
-                CAMDesenho2DCanvas.Desenhar(canvas_cam_2d, this.MVC.CAM, bt_corte_2d?.IsChecked == true);
+                RedesenharCam2DAtual();
             }
         }
 
@@ -3183,6 +3424,7 @@ AtualizarBotaoPlanificado();
 
         private void CAMViewer_Loaded(object sender, RoutedEventArgs e)
         {
+            if (bt_corte_2d != null) bt_corte_2d.IsChecked = _mostrarColunaDetalhes2D;
             // Reativa o monitoramento caso o controle seja descarregado e carregado de novo (troca de aba, por exemplo)
             IniciarMonitoramento();
 

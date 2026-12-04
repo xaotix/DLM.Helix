@@ -248,20 +248,63 @@
                         <Canvas x:Name="canvas_cam_2d"
                                 Background="#FFFFFF"
                                 ClipToBounds="True"
+                                MouseLeftButtonDown="canvas_cam_2d_MouseLeftButtonDown"
                                 SizeChanged="canvas_cam_2d_SizeChanged" />
+                        <Border x:Name="bd_notas_cam_2d"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Bottom"
+                                Margin="14,0,0,14"
+                                MaxWidth="380"
+                                MaxHeight="145"
+                                Background="#F2FFFBEB"
+                                BorderBrush="#F59E0B"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="8,5"
+                                Visibility="Collapsed"
+                                Panel.ZIndex="12">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="NOTAS DA PEÇA"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="#B45309"
+                                           Margin="0,0,0,3" />
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl x:Name="lst_notas_cam_2d">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{Binding Fundo}"
+                                                        CornerRadius="3"
+                                                        Padding="4,2"
+                                                        Margin="0,1,0,1"
+                                                        Cursor="Hand"
+                                                        MouseLeftButtonDown="nota_cam_2d_MouseLeftButtonDown">
+                                                    <TextBlock Text="{Binding Texto}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="#78350F"
+                                                               TextWrapping="Wrap" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
                         <ToggleButton x:Name="bt_corte_2d"
                                       Style="{StaticResource ToggleViewer3D}"
                                       IsChecked="False"
                                       HorizontalAlignment="Right"
                                       VerticalAlignment="Top"
-                                      Margin="0,8,10,0"
+                                      Margin="0,12,14,0"
                                       Click="bt_corte_2d_Click"
-                                      ToolTip="Mostrar / ocultar corte transversal">
+                                      ToolTip="Mostrar / ocultar coluna lateral (Corte, Chanfros e Planificada)">
                             <StackPanel Orientation="Horizontal">
                                 <Path Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0"
                                       Stroke="#FFFFFF" StrokeThickness="1.5" StrokeLineJoin="Round"
                                       Data="M2,2 L12,2 L12,4 L8,4 L8,10 L12,10 L12,12 L2,12 L2,10 L6,10 L6,4 L2,4 Z" />
-                                <TextBlock Text="Corte" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                <TextBlock Text="Detalhes" Foreground="#FFFFFF" VerticalAlignment="Center" />
                             </StackPanel>
                         </ToggleButton>
                     </Grid>
